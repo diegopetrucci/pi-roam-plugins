@@ -6,16 +6,18 @@ import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
+	idOf,
 	NO_TIME,
 	type PiRoamPrincipal,
 	type Reference,
 	sessionOf,
+	ThingsList,
 	until,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
-import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentConversation, AgentKind, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ids,
 	owner,
@@ -100,6 +102,19 @@ const answers = (count: number) =>
 		}
 	});
 
+/** Waits until the session's transcript holds `count` scheduled prompts (the agent may answer several at once). */
+const prompts = (count: number) =>
+	asMe(async (ctx) => {
+		const things = await ctx.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
+		const { rows } = await until(things.list, (list) => list.rows.length > 0, within("the agent", ctx));
+		const agent = await ctx.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, rows[0]!)! });
+		const conversation = (await until(agent.main!, (key) => key !== null, within("the conversation", ctx)))!;
+		const feed = await ctx.get(AgentConversation, { session: sessionOf(session), conversation });
+		const sent = (view: unknown) => JSON.stringify(view).match(/"text":"[^"]*Scheduled run, due /g)?.length ?? 0;
+		await until(feed.view!, (view) => sent(view) >= count, within(`${count} prompts`, ctx));
+		assert.equal(sent(feed.view!.value), count);
+	});
+
 const AUTHOR = { kind: "plugin", plugin: schedulerPlugin.name, name: "Morning" };
 
 describe("a due schedule", () => {
@@ -111,6 +126,7 @@ describe("a due schedule", () => {
 			// More than a day was missed: one run, then the next planned time.
 			await until(ref.next!, (at) => at > Date.now(), within("the next run", ctx));
 		});
+		await prompts(1);
 		assert.deepEqual(
 			(await answers(1)).map(({ text, author }) => ({ text, author })),
 			[{ text: "Watered.", author: AUTHOR }],
@@ -129,6 +145,19 @@ describe("a due schedule", () => {
 });
 
 describe("a person", () => {
+	it("runs a schedule by hand at its due time without taking the planned run's place", async () => {
+		const due = nextRun({ ...PLAN, days: EVERY_DAY, timeZone: "Europe/Rome" }, ids.epochMs(Date.now() - 3 * DAY));
+		mock.timers.enable({ apis: ["Date"], now: due - 500 });
+		const schedule = await make(PLAN);
+		await holding(schedule, async (ref, ctx) => {
+			await until(ref.next!, (at) => at === due, within("the plan", ctx));
+			mock.timers.setTime(due);
+			await Promise.all([ref.runNow!(ctx), ref.runNow!(ctx)]);
+		});
+		mock.timers.reset();
+		await prompts(3);
+	});
+
 	it("runs a schedule now, its next run unchanged", async () => {
 		const schedule = await make(PLAN);
 		await holding(schedule, async (ref, ctx) => {
@@ -151,6 +180,15 @@ describe("a person", () => {
 			await ref.runNow!(ctx);
 			const last = await until(ref.last!, (run) => run !== null, within("the run", ctx));
 			assert.match(last!.problem, /can't read this schedule/);
+		});
+	});
+
+	it("gets each day once, in order", async () => {
+		const schedule = await make({ ...PLAN, days: [5, 1, 5] });
+		await holding(schedule, async (ref, ctx) => {
+			await until(ref.plan!, ({ days }) => days.join() === "1,5", within("the days made", ctx));
+			await ref.change!({ days: [7, 2, 2] }, ctx);
+			await until(ref.plan!, ({ days }) => days.join() === "2,7", within("the days changed", ctx));
 		});
 	});
 

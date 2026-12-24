@@ -12,6 +12,7 @@ import {
 	sessionOf,
 	sleep,
 	until,
+	uuidv7,
 	type WorkspaceId,
 	withAbortSignal,
 	withCancel,
@@ -31,31 +32,38 @@ type Due = Pick<Static<typeof ScheduleRow>, "schedule" | "workspace" | "plan">;
 type ServerHost = Pick<Host<PiRoamPrincipal>, "root">;
 type Root = Ctx<PiRoamPrincipal>;
 
-/** Sends `due`'s prompt for its run at `dueAt` and records how that went; a failure is recorded, never thrown. */
-export async function run(host: ServerHost, due: Due, dueAt: EpochMs, context: Context): Promise<void> {
+/**
+ * Sends `due`'s prompt, for its run planned at `planned` or, without one, by hand now, and records how that went; a
+ * failure is recorded, never thrown.
+ */
+export async function run(host: ServerHost, due: Due, planned: EpochMs | undefined, context: Context): Promise<void> {
 	let problem = "";
 	try {
-		await host.root((root) => send(due, dueAt, root), withAbortSignal(AbortSignal.timeout(SEND_LIMIT_MS), context));
+		await host.root((root) => send(due, planned, root), withAbortSignal(AbortSignal.timeout(SEND_LIMIT_MS), context));
 	} catch (error) {
 		// The plugin is stopping: the run stays due, and the next start sends it.
 		context.abortSignal?.throwIfAborted();
 		problem = error instanceof Error ? error.message : String(error);
 	}
 	await host.root(
-		async (root) => (await root.get(ScheduleStore, {})).ran({ schedule: due.schedule, dueAt, problem }, root),
+		async (root) =>
+			(await root.get(ScheduleStore, {})).ran(
+				{ schedule: due.schedule, ...(planned === undefined ? {} : { planned }), problem },
+				root,
+			),
 		context,
 	);
 }
 
-async function send({ schedule, workspace, plan }: Due, dueAt: EpochMs, root: Root): Promise<void> {
+async function send({ schedule, workspace, plan }: Due, planned: EpochMs | undefined, root: Root): Promise<void> {
 	const name = await nameIn(workspace, schedule, root);
-	const due = Temporal.Instant.fromEpochMilliseconds(dueAt).toZonedDateTimeISO(plan.timeZone);
+	const due = Temporal.Instant.fromEpochMilliseconds(planned ?? epochNow()).toZonedDateTimeISO(plan.timeZone);
 	await (await root.get(SessionControl, { session: sessionOf(workspace) })).send(
 		{
 			text: `Scheduled run, due ${due.toString({ smallestUnit: "minute" })}.\n\n${plan.prompt}`,
 			author: { kind: "plugin", plugin: schedulerPlugin.name, name },
-			// One per run: a run sent again after a crash is taken once.
-			requestId: `${schedule}:${dueAt}`,
+			// One per planned run, so that one sent again after a crash is taken once; each run by hand is its own.
+			requestId: `${schedule}:${planned ?? uuidv7()}`,
 			whenBusy: "followUp",
 		},
 		root,

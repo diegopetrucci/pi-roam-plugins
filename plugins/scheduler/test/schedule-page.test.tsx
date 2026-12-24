@@ -1,4 +1,4 @@
-// A schedule's view on page stand-ins: a change is saved whole, runs can't start from unsaved fields, and a reader gets no
+// A schedule's view on page stand-ins: only what the person changed is saved, runs can't start from unsaved fields, and a reader gets no
 // way to change anything.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
@@ -20,9 +20,10 @@ function Page() {
 
 let page: PageStandIns;
 let changes: PlanChange[];
+let plan: ReturnType<typeof standInValue<Plan>>;
 beforeEach(async () => {
 	changes = [];
-	const plan = standInValue<Plan>(PLAN);
+	plan = standInValue<Plan>(PLAN);
 	const next = standInValue(NO_TIME);
 	const last = standInValue(null);
 	page = await pageStandIns(
@@ -68,12 +69,19 @@ it("saves the changed fields once they are complete", async () => {
 	await page.user.click(page.screen.getByRole("button", { name: "Sun" }));
 	await page.user.click(page.screen.getByRole("button", { name: "Save" }));
 	await waitFor(() => assert.equal(disabled("Run now"), false));
-	assert.deepEqual(changes, [
-		{ prompt: "Water the plants.", time: "08:30", days: [1, 2, 3, 4, 5, 6], timeZone: "Europe/Rome" },
-	]);
+	assert.deepEqual(changes, [{ prompt: "Water the plants.", days: [1, 2, 3, 4, 5, 6] }]);
 	await page.user.click(page.screen.getByRole("switch"));
 	await waitFor(() => assert.deepEqual(changes[1], { enabled: false }));
 	assert.deepEqual(page.errors, []);
+});
+
+it("keeps what someone else changed meanwhile", async () => {
+	const prompt = await page.screen.findByLabelText<HTMLTextAreaElement>("Prompt");
+	await page.user.type(prompt, "!");
+	plan.set({ ...PLAN, time: "10:00" });
+	await waitFor(() => assert.equal(page.screen.getByLabelText<HTMLInputElement>(/^Time \(/).value, "10:00"));
+	await page.user.click(page.screen.getByRole("button", { name: "Save" }));
+	await waitFor(() => assert.deepEqual(changes, [{ prompt: "Hi!" }]));
 });
 
 it("offers a reader no change", async () => {

@@ -1,5 +1,5 @@
 // The schedule kind on the server: its store, the loop that runs what is due, and what a schedule is for a caller.
-import { defineFacet, epochNow, invalid, NO_TIME, until } from "@earendil-works/pi-roam/v1";
+import { defineFacet, invalid, NO_TIME, until } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, thingServer, WorkspaceKindOf } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { EVERY_DAY, type LastRun, type Plan, ScheduleKind } from "./contract.ts";
@@ -42,7 +42,7 @@ export default defineFacet((host) => {
 				},
 				runNow: async (ctx) => {
 					const now = (await store.rows.one.page({ schedule: thing }, 1, ctx)).items[0];
-					if (now !== undefined) await run(runtime.value.host, now, epochNow(), ctx);
+					if (now !== undefined) await run(runtime.value.host, now, undefined, ctx);
 					return null;
 				},
 			};

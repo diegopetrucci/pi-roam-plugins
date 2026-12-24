@@ -9,15 +9,28 @@ import { complete, type Draft, PlanFields } from "./plan-fields.tsx";
 
 export const SCHEDULE_READ = ["plan", "next", "last"] as const;
 
+/** The fields of `value` that differ from `saved`. */
+function changesFrom(saved: Draft, value: Draft): Partial<Draft> {
+	return {
+		...(value.prompt === saved.prompt ? {} : { prompt: value.prompt }),
+		...(value.time === saved.time ? {} : { time: value.time }),
+		...(value.days.join() === saved.days.join() ? {} : { days: value.days }),
+		...(value.timeZone === saved.timeZone ? {} : { timeZone: value.timeZone }),
+	};
+}
+
 export function ScheduleScreen({ held }: ThingViewProps<typeof ScheduleKind, typeof SCHEDULE_READ>) {
 	const { plan, next, last } = held.data;
 	const edit = held.can.edit;
 	const action = useAction(held);
 	const { t } = useMessages(messages);
 	const onLabel = useId();
-	// What the person changed and the server hasn't taken yet; none: the fields show the plan as it is now.
-	const [draft, setDraft] = useState<Draft>();
+	// The fields the person changed and the server hasn't taken yet, and only those: the others show the plan as it is
+	// now, and a save leaves them to whoever changes them meanwhile.
+	const [draft, setDraft] = useState<Partial<Draft>>({});
 	const { enabled, ...saved } = plan;
+	const shown = { ...saved, ...draft };
+	const changed = Object.keys(draft).length > 0;
 	const when = (at: number) =>
 		new Intl.DateTimeFormat(undefined, {
 			dateStyle: "full",
@@ -25,9 +38,9 @@ export function ScheduleScreen({ held }: ThingViewProps<typeof ScheduleKind, typ
 			timeZone: plan.timeZone,
 		}).format(at);
 	const save = async () => {
-		if (edit === undefined || draft === undefined) return;
+		if (edit === undefined) return;
 		const result = await action.run((ctx) => edit.change(draft, ctx));
-		if (result.kind === "done") setDraft((now) => (now === draft ? undefined : now));
+		if (result.kind === "done") setDraft((now) => (now === draft ? {} : now));
 	};
 	return (
 		<Stack gap="medium">
@@ -48,14 +61,18 @@ export function ScheduleScreen({ held }: ThingViewProps<typeof ScheduleKind, typ
 				</Switch.Root>
 				<Text id={onLabel}>{t("on")}</Text>
 			</Stack>
-			<PlanFields onChange={setDraft} readOnly={edit === undefined} value={draft ?? saved} />
+			<PlanFields
+				onChange={(value) => setDraft(changesFrom(saved, value))}
+				readOnly={edit === undefined}
+				value={shown}
+			/>
 			{edit !== undefined && (
 				<Stack direction="row" gap="small">
-					<Button disabled={draft === undefined || !complete(draft)} onClick={save} pending={action.pending}>
+					<Button disabled={!changed || !complete(shown)} onClick={save} pending={action.pending}>
 						{t("save")}
 					</Button>
 					<Button
-						disabled={draft !== undefined}
+						disabled={changed}
 						hierarchy="tertiary"
 						onClick={() => action.run((ctx) => edit.runNow(ctx))}
 						pending={action.pending}

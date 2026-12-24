@@ -9,6 +9,7 @@ import {
 	method,
 	NO_TIME,
 	obj,
+	opt,
 	type PiRoamPrincipal,
 	queries,
 	query,
@@ -41,8 +42,11 @@ export const ScheduleStore = schedulerPlugin.local("store", {
 		add: method(obj({ schedule: ScheduleId, workspace: WorkspaceId, plan: Plan })),
 		/** Changes the plan and plans the next run from now. */
 		change: method(obj({ schedule: ScheduleId, change: PlanChange })),
-		/** Records a run tried now. A planned one (`dueAt`) also moves the schedule on, unless a change already did. */
-		ran: method(obj({ schedule: ScheduleId, dueAt: EpochMs, problem: str() })),
+		/**
+		 * Records a run tried now. A planned one, due at `planned`, also moves the schedule on, unless a change already did;
+		 * one started by hand has none.
+		 */
+		ran: method(obj({ schedule: ScheduleId, planned: opt(EpochMs), problem: str() })),
 		/** Safe to repeat. */
 		clear: method(obj({ schedule: ScheduleId })),
 	},
@@ -62,7 +66,10 @@ const Rows = schedulerPlugin.table("rows", {
 	indexes: { by_next: ["nextAt", "schedule"] },
 });
 
-const planned = (plan: Plan): EpochMs => (plan.enabled ? nextRun(plan, epochNow()) : NO_TIME);
+const nextOf = (plan: Plan): EpochMs => (plan.enabled ? nextRun(plan, epochNow()) : NO_TIME);
+
+/** `plan` with each of its days once, in order. */
+const tidy = (plan: Plan): Plan => ({ ...plan, days: [...new Set(plan.days)].sort((a, b) => a - b) });
 
 export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(ScheduleStore, (_params, self) => {
@@ -83,24 +90,31 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			),
 			add: ({ schedule, workspace, plan }, ctx) =>
 				self.tx(async (tx) => {
-					const nextAt = planned(plan);
-					tx.put(rows, { schedule, workspace, plan, nextAt, lastAt: NO_TIME, lastProblem: "" });
+					const kept = tidy(plan);
+					tx.put(rows, {
+						schedule,
+						workspace,
+						plan: kept,
+						nextAt: nextOf(kept),
+						lastAt: NO_TIME,
+						lastProblem: "",
+					});
 					return null;
 				}, ctx),
 			change: ({ schedule, change }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(rows, { schedule });
 					if (row === undefined) return null;
-					const plan = { ...row.plan, ...change };
-					tx.update(rows, { schedule }, { plan, nextAt: planned(plan) });
+					const plan = tidy({ ...row.plan, ...change });
+					tx.update(rows, { schedule }, { plan, nextAt: nextOf(plan) });
 					return null;
 				}, ctx),
-			ran: ({ schedule, dueAt, problem }, ctx) =>
+			ran: ({ schedule, planned, problem }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(rows, { schedule });
 					// Deleted while it ran.
 					if (row === undefined) return null;
-					const nextAt = row.nextAt === dueAt ? planned(row.plan) : row.nextAt;
+					const nextAt = row.nextAt === planned ? nextOf(row.plan) : row.nextAt;
 					tx.update(rows, { schedule }, { nextAt, lastAt: epochNow(), lastProblem: problem });
 					return null;
 				}, ctx),
