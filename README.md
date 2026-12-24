@@ -2,11 +2,13 @@
 
 A collection of [Pi Roam](https://pi.dev) plugins I made. (For the pi CLI, see [pi-extensions](https://github.com/diegopetrucci/pi-extensions).)
 
-No plugins yet.
+## Plugins
+
+- [`scheduler`](./plugins/scheduler): Sends a prompt to a session's agent at a set time, on the days you choose.
 
 ## Install
 
-Nothing is published to npm yet. Once there is a plugin, install the full collection from GitHub:
+Nothing is published to npm yet. Install the full collection from GitHub:
 
 ```bash
 pi-roam plugin install git:github.com/diegopetrucci/pi-roam-plugins
