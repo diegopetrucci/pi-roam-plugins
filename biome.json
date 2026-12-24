@@ -1,0 +1,10 @@
+{
+	"root": true,
+	"extends": ["@earendil-works/pi-roam/biome.plugin.json"],
+	"overrides": [
+		{
+			"includes": ["scripts/**", "test/**"],
+			"formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 }
+		}
+	]
+}

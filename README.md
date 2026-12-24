@@ -1,0 +1,49 @@
+# pi-roam-plugins
+
+A collection of [Pi Roam](https://pi.dev) plugins I made. (For the pi CLI, see [pi-extensions](https://github.com/diegopetrucci/pi-extensions).)
+
+No plugins yet.
+
+## Install
+
+Nothing is published to npm yet. Once there is a plugin, install the full collection from GitHub:
+
+```bash
+pi-roam plugin install git:github.com/diegopetrucci/pi-roam-plugins
+```
+
+You can also paste `git:github.com/diegopetrucci/pi-roam-plugins` into **Add plugin** on the Plugins page.
+
+Install a plugin from one source only: either the collection or its own package. Pi Roam refuses a plugin that two sources provide.
+
+A plugin's server code runs on your machine with access to all of your Pi's data, so read it first.
+
+## Development
+
+Each folder in `plugins/` is one plugin and one npm package. To add `plugins/<name>`, start from `node_modules/@earendil-works/pi-roam/examples/hello`, without its `biome.json`. `npm run ci` checks the names, metadata and README entries.
+
+Name the package `pi-roam-<name>` and the plugin (in `plugin.json` and `plugin.ts`) `<name>`. If `npm view pi-roam-<name>` shows the package name is taken, use `@diegopetrucci/pi-roam-<name>` and `diegopetrucci.<name>` instead.
+
+```bash
+npm ci --ignore-scripts
+npm run format
+npm run ci
+```
+
+To try your changes, install the checkout once with `pi-roam plugin install "$PWD"`, then run `pi-roam apply` after each edit.
+
+### Publishing
+
+Packages ship as TypeScript source, with no build step. `pi-roam-plugins` is the collection, and each plugin is also a package of its own.
+
+1. Run `npm run prepare-release -- --input <input.json> --write`. It updates the versions, changelogs and lockfile, and writes the release documents and checklist to `docs/`.
+2. Follow `docs/publish-checklist-v<version>.md`. It ends with the `publish.yml` workflow, which publishes through npm OIDC.
+
+The workflow can't create a package on npm. For each new package, before running the workflow, publish its first version by hand from a clean checkout of the release tag, then add the workflow as its trusted publisher:
+
+```bash
+npm publish --ignore-scripts --access public --workspace <package>
+npm trust github <package> --file publish.yml --repository diegopetrucci/pi-roam-plugins --environment npm-release --allow-publish
+```
+
+For the collection itself, leave out `--workspace <package>`.
