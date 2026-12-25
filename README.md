@@ -16,6 +16,8 @@ pi-roam plugin install npm:pi-roam-plugins
 
 You can also paste `npm:pi-roam-plugins` into **Add plugin** on the Plugins page. To install a single plugin, use the command in its README.
 
+**Using the Mac app?** It [can't install from npm yet](https://github.com/diegopetrucci/pi-roam-plugins/issues/4). Paste `git:github.com/diegopetrucci/pi-roam-plugins` into **Add plugin** instead. This follows `main`, so you may get changes before they are released.
+
 Install a plugin from one source only: either the collection or its own package. Pi Roam refuses a plugin that two sources provide.
 
 A plugin's server code runs on your machine with access to all of your Pi's data, so read it first.
