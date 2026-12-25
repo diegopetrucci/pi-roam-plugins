@@ -72,6 +72,10 @@ describe("run", () => {
 			"git branch new",
 			"gh pr merge 1",
 			"gh api -X DELETE repos/a/b",
+			"gh api -iXDELETE repos/a/b",
+			"gh api -iX DELETE repos/a/b",
+			"gh api -if name=x repos/a/b",
+			"gh api --method=QUERY repos/a/b",
 			"gh auth token",
 			"rm -rf .",
 			"git status; rm a",
@@ -85,11 +89,20 @@ describe("run", () => {
 	});
 });
 
-it("lists files and folders, all or those that match, without what git ignores", async () => {
-	writeFileSync(join(folder, ".git/info/exclude"), "RAN\nevil.sh\n");
-	assert.equal((await call("files", {})).output, ".gitattributes\nnotes.txt\nsrc/\nsrc/a.ts");
-	assert.equal((await call("files", { glob: "*.ts" })).output, "src/a.ts");
-	assert.equal((await call("files", { path: "src" })).output, "a.ts");
+it("lists all files and folders, or those that match", async () => {
+	const entries = [
+		{ path: "notes.txt", kind: "file" },
+		{ path: "src", kind: "directory" },
+		{ path: "src/a.ts", kind: "file" },
+	];
+	// This environment lists no files; a session's does.
+	const lists = Object.create(env, {
+		listFiles: { value: async () => ({ ok: true, value: { entries, truncated: false } }) },
+	});
+	assert.equal((await call("files", {}, lists)).output, "notes.txt\nsrc/\nsrc/a.ts");
+	assert.equal((await call("files", { glob: "*.ts" }, lists)).output, "src/a.ts");
+	assert.equal((await call("files", { glob: "src/**" }, lists)).output, "src/a.ts");
+	await assert.rejects(call("files", {}), /can't list files/);
 });
 
 /** The machine without the program `missing`. */

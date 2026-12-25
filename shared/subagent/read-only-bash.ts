@@ -1,5 +1,6 @@
-// Copied from diegopetrucci/pi-extensions, shared/read-only-bash/read-only-bash.ts, with `git cat-file`'s long options
-// blocked: git takes `--textc` for `--textconv`, which runs a program the repository's configuration names.
+// Copied from diegopetrucci/pi-extensions, shared/read-only-bash/read-only-bash.ts, but for three calls it let through:
+// `git cat-file --textc` (git's short form of `--textconv`, which runs a program the repository's configuration names),
+// `gh api -iXDELETE` (flags grouped in one word) and `gh api` with a method other than those it listed.
 import * as path from "node:path";
 
 export function createReadOnlyBash(roleLabel: string) {
@@ -123,7 +124,7 @@ export function createReadOnlyBash(roleLabel: string) {
 		],
 	};
 	const GH_GLOBAL_OPTIONS_WITH_VALUE = new Set(["--repo", "-R", "--hostname", "--jq", "-q", "--template"]);
-	const MUTATING_GH_API_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+	const READ_ONLY_GH_API_METHODS = new Set(["GET", "HEAD"]);
 
 	function stripTokenQuotes(token: string): string {
 		if ((token.startsWith("'") && token.endsWith("'")) || (token.startsWith('"') && token.endsWith('"'))) {
@@ -521,6 +522,8 @@ export function createReadOnlyBash(roleLabel: string) {
 		for (let index = 1; index < tokens.length; index += 1) {
 			const token = tokens[index];
 			const lowerToken = token.toLowerCase();
+			// `-i` is the one short flag without a value, so only after it can another hide.
+			if (/^-i./.test(token)) return `${roleLabel} blocks grouped gh api flags; write each one alone.`;
 			if (
 				token === "-f" ||
 				token === "-F" ||
@@ -543,7 +546,7 @@ export function createReadOnlyBash(roleLabel: string) {
 			else if (lowerToken.startsWith("-x") && token.length > 2)
 				method = normalizeFlagValue(token.slice(2).replace(/^=/, ""));
 			else if (lowerToken.startsWith("--method=")) method = normalizeFlagValue(token.slice("--method=".length));
-			if (method && MUTATING_GH_API_METHODS.has(method.toUpperCase())) {
+			if (method && !READ_ONLY_GH_API_METHODS.has(method.toUpperCase())) {
 				return `${roleLabel} allows read-only gh api calls only; mutating methods are blocked.`;
 			}
 		}
