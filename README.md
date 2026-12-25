@@ -8,13 +8,13 @@ A collection of [Pi Roam](https://pi.dev) plugins I made. (For the pi CLI, see [
 
 ## Install
 
-Nothing is published to npm yet. Install the full collection from GitHub:
+Install the full collection:
 
 ```bash
-pi-roam plugin install git:github.com/diegopetrucci/pi-roam-plugins
+pi-roam plugin install npm:pi-roam-plugins
 ```
 
-You can also paste `git:github.com/diegopetrucci/pi-roam-plugins` into **Add plugin** on the Plugins page.
+You can also paste `npm:pi-roam-plugins` into **Add plugin** on the Plugins page. To install a single plugin, use the command in its README.
 
 Install a plugin from one source only: either the collection or its own package. Pi Roam refuses a plugin that two sources provide.
 
