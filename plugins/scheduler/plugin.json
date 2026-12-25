@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "scheduler",
-	"version": "0.0.0",
+	"version": "0.1.0",
 	"title": "Scheduler",
 	"description": "Sends a prompt to a session's agent at a set time, on the days you choose.",
 	"requires": ["pi.harness", "pi.sessions"]
