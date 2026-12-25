@@ -1,6 +1,7 @@
-// Copied from diegopetrucci/pi-extensions, shared/read-only-bash/read-only-bash.ts, but for three calls it let through:
-// `git cat-file --textc` (git's short form of `--textconv`, which runs a program the repository's configuration names),
-// `gh api -iXDELETE` (flags grouped in one word) and `gh api` with a method other than those it listed.
+// Copied from diegopetrucci/pi-extensions, shared/read-only-bash/read-only-bash.ts, but for what it let through:
+// - `git cat-file --textc`: git's short form of `--textconv`, which runs a program the repository's configuration names.
+// - Work inside submodules, whose own configuration names programs too and takes none of the overrides below.
+// - `gh api -iXDELETE`, flags grouped in one word, and `gh api` with a method other than those it listed.
 import * as path from "node:path";
 
 export function createReadOnlyBash(roleLabel: string) {
@@ -71,13 +72,16 @@ export function createReadOnlyBash(roleLabel: string) {
 		"core.fsmonitor=false",
 		"diff.external=",
 		"log.showSignature=false",
+		"diff.submodule=short",
+		"status.submoduleSummary=false",
 	];
 	const GIT_SUBCOMMAND_SAFE_FLAGS: Partial<Record<string, string[]>> = {
 		blame: ["--no-textconv"],
-		diff: ["--no-ext-diff", "--no-textconv"],
-		log: ["--no-ext-diff", "--no-textconv"],
-		show: ["--no-ext-diff", "--no-textconv"],
-		whatchanged: ["--no-ext-diff", "--no-textconv"],
+		diff: ["--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty"],
+		log: ["--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty"],
+		show: ["--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty"],
+		status: ["--ignore-submodules=dirty"],
+		whatchanged: ["--no-ext-diff", "--no-textconv", "--ignore-submodules=dirty"],
 	};
 	const GIT_OPTIONS_REQUIRING_LOCAL_FILE = [
 		{
@@ -395,6 +399,15 @@ export function createReadOnlyBash(roleLabel: string) {
 		return blockedPrefixes.some((prefix) => option.startsWith(prefix));
 	}
 
+	/** Also in the short forms git takes: `--ignore-sub` for `--ignore-submodules`. */
+	function looksIntoSubmodules(subcommand: string | undefined, token: string): boolean {
+		if (/^--(submodule|recurse|ignore-su)/.test(token)) return true;
+		if (subcommand === "status") return token.startsWith("--ignore-");
+		// `--dirty` and `--broken`.
+		if (subcommand === "describe") return /^--(di|b)/.test(token);
+		return subcommand === "ls-files" && token.startsWith("--rec");
+	}
+
 	function getUnsafeGitArgumentReason(
 		tokens: string[],
 		parsed: { subcommand?: string; index: number },
@@ -431,6 +444,9 @@ export function createReadOnlyBash(roleLabel: string) {
 			}
 			if (token.includes("%G") || /%\((?:[^)]*signature[^)]*)\)/i.test(token)) {
 				return `${roleLabel} blocks git signature format atoms because they can execute configured GPG helpers.`;
+			}
+			if (looksIntoSubmodules(parsed.subcommand, token)) {
+				return `${roleLabel} blocks ${token.split("=", 1)[0]} because git would run programs a submodule's configuration names.`;
 			}
 			if (token === "--output" || token.startsWith("--output=")) {
 				return `${roleLabel} blocks git output-writing flags.`;

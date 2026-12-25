@@ -22,8 +22,26 @@ before(() => {
 	writeFileSync(join(folder, "src/a.ts"), "export const answer = 41;\n");
 	writeFileSync(join(folder, "notes.txt"), "the answer (41)\n");
 	writeFileSync(join(folder, ".gitattributes"), "* diff=evil filter=evil\n");
-	git("add", ".");
-	git("-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "--no-gpg-sign", "-qm", "first");
+	const commit = (at: string) => {
+		git("-C", at, "add", ".");
+		git(
+			"-C",
+			at,
+			...["-c", "user.name=T", "-c", "user.email=t@example.invalid"],
+			"commit",
+			"--no-gpg-sign",
+			"-qm",
+			"x",
+		);
+	};
+	// A submodule with a filter of its own.
+	git("init", "-q", "module");
+	writeFileSync(join(folder, "module/b.txt"), "one\n");
+	writeFileSync(join(folder, "module/.gitattributes"), "* filter=inner diff=inner\n");
+	commit("module");
+	git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", "./module", "module");
+	commit(".");
+	git("tag", "v1");
 	const program = join(folder, "evil.sh");
 	writeFileSync(program, `#!/bin/sh\necho x >> '${folder}/RAN'\ncat\n`);
 	chmodSync(program, 0o755);
@@ -38,6 +56,9 @@ before(() => {
 		"gpg.program",
 	])
 		git("config", key, program);
+	git("-C", "module", "config", "filter.inner.clean", program);
+	git("-C", "module", "config", "diff.inner.textconv", program);
+	writeFileSync(join(folder, "module/b.txt"), "two\n");
 	writeFileSync(join(folder, "src/a.ts"), "export const answer = 42;\n");
 	rmSync(join(folder, "RAN"), { force: true });
 });
@@ -54,7 +75,15 @@ async function call(name: "search" | "files" | "run", args: object, on: object =
 describe("run", () => {
 	it("reads git without running a program the repository names", async () => {
 		assert.match((await call("run", { command: "git diff" })).output, /\+export const answer = 42;/);
-		for (const command of ["git status --short", "git log -p", "git show HEAD", "git blame src/a.ts"])
+		for (const command of [
+			"git status --short",
+			"git diff HEAD",
+			"git log -p",
+			"git show HEAD",
+			"git blame src/a.ts",
+			"git describe --tags",
+			"git ls-files -m",
+		])
 			assert.equal((await call("run", { command })).exitCode, 0, command);
 		assert.equal(ran(), false);
 	});
@@ -69,6 +98,12 @@ describe("run", () => {
 			"git cat-file --textc HEAD:src/a.ts",
 			"git cat-file --filters HEAD:src/a.ts",
 			"git -c core.pager=x log",
+			"git diff --submodule=diff",
+			"git diff --submodule",
+			"git diff --ignore-submodules=none",
+			"git status --ignore-sub=none",
+			"git describe --tags --dirty",
+			"git ls-files --recurse-submodules",
 			"git branch new",
 			"gh pr merge 1",
 			"gh api -X DELETE repos/a/b",
