@@ -18,6 +18,6 @@
 
 ## Validation
 
-<!-- Record evidence only after commands have completed. -->
+Recorded in `docs/publish-checklist-v0.1.0.md`.
 
 <!-- prepare-release:packages [["pi-roam-scheduler","0.1.0"],["pi-roam-plugins","0.1.0"]] -->
