@@ -44,10 +44,10 @@ before(() => {
 after(() => rmSync(folder, { recursive: true, force: true }));
 
 /** Calls a tool as a script does, and answers its value. */
-async function call(name: "search" | "files" | "run", args: object) {
+async function call(name: "search" | "files" | "run", args: object, on: object = env) {
 	const tool = inspectTools("x", "Tester").find((each) => each.name === `x__${name}`)!;
 	// Cast: the tools read nothing of the call but its environment.
-	const result = await tool.execute(args as never, { env } as never, context);
+	const result = await tool.execute(args as never, { env: on } as never, context);
 	return (result as { structuredOutput: { output: string; exitCode?: number; truncated: boolean } }).structuredOutput;
 }
 
@@ -85,36 +85,36 @@ describe("run", () => {
 	});
 });
 
-describe("search", () => {
-	it("finds lines by pattern, by plain text and by file name", async () => {
-		assert.match(
-			(await call("search", { pattern: "answer = \\d+" })).output,
-			/src\/a\.ts:1:export const answer = 42;/,
-		);
-		assert.match((await call("search", { pattern: "(41)", literal: true })).output, /notes\.txt:1:/);
-		assert.doesNotMatch((await call("search", { pattern: "answer", glob: "*.ts" })).output, /notes/);
-	});
-
-	it("answers nothing for no match, takes a flag as text and says why it failed", async () => {
-		assert.deepEqual(await call("search", { pattern: "nowhere" }), { output: "", exitCode: 1, truncated: false });
-		assert.equal((await call("search", { pattern: "--pre=./evil.sh" })).output, "");
-		assert.equal(ran(), false);
-		await assert.rejects(call("search", { pattern: "a", path: "missing" }), /search failed/);
-	});
+it("lists files and folders, all or those that match, without what git ignores", async () => {
+	writeFileSync(join(folder, ".git/info/exclude"), "RAN\nevil.sh\n");
+	assert.equal((await call("files", {})).output, ".gitattributes\nnotes.txt\nsrc/\nsrc/a.ts");
+	assert.equal((await call("files", { glob: "*.ts" })).output, "src/a.ts");
+	assert.equal((await call("files", { path: "src" })).output, "a.ts");
 });
 
-it("works without rg", async () => {
-	const without = Object.create(env, {
+/** The machine without the program `missing`. */
+const without = (missing: string) =>
+	Object.create(env, {
 		exec: {
 			value: (argv: string[], ...rest: [never, never]) =>
-				env.exec(argv[0] === "rg" ? ["no-such-program"] : argv, ...rest),
+				env.exec(argv[0] === missing ? ["no-such-program"] : argv, ...rest),
 		},
 	});
-	const tool = inspectTools("x", "Tester")[0]!;
-	const result = await tool.execute(
-		{ pattern: "answer = [0-9]+", glob: "*.ts" } as never,
-		{ env: without } as never,
-		context,
-	);
-	assert.match((result as { structuredOutput: { output: string } }).structuredOutput.output, /src\/a\.ts:1:/);
-});
+
+for (const machine of ["as it is", "without rg"])
+	describe(`search on this machine ${machine}`, () => {
+		const search = (args: object) => call("search", args, machine === "without rg" ? without("rg") : env);
+
+		it("finds lines by pattern, by plain text and by file name", async () => {
+			assert.match((await search({ pattern: "ANSWER = \\d+", ignoreCase: true })).output, /src\/a\.ts:1:export/);
+			assert.match((await search({ pattern: "(41)", literal: true })).output, /notes\.txt:1:/);
+			assert.doesNotMatch((await search({ pattern: "answer", glob: "*.ts" })).output, /notes/);
+		});
+
+		it("answers nothing for no match, takes a flag as text and says why it failed", async () => {
+			assert.deepEqual(await search({ pattern: "nowhere" }), { output: "", exitCode: 1, truncated: false });
+			assert.equal((await search({ pattern: "--pre=./evil.sh" })).output, "");
+			assert.equal(ran(), false);
+			await assert.rejects(search({ pattern: "a", path: "missing" }), /search failed/);
+		});
+	});

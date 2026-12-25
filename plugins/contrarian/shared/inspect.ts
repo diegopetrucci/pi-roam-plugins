@@ -51,12 +51,20 @@ function searchTool(namespace: string) {
 				context,
 			);
 			if (found !== undefined) return answered(checked(found));
-			const grep = ["grep", "-rnHI", "--exclude-dir=.git", "--exclude-dir=node_modules", ...(literal ? [] : ["-E"])];
-			const fallback = await capture(
-				env,
-				[...grep, ...flags, ...(glob === undefined ? [] : [`--include=${glob}`]), "-e", pattern, "--", path],
-				context,
-			);
+			// `-P` reads patterns as `rg` does (`\d`). Where grep lacks it (macOS), `-E` does too.
+			const grep = (kind: string) =>
+				capture(
+					env,
+					[
+						...["grep", "-rnHI", "--exclude-dir=.git", "--exclude-dir=node_modules", kind],
+						...(ignoreCase ? ["-i"] : []),
+						...(glob === undefined ? [] : [`--include=${glob}`]),
+						...["-e", pattern, "--", path],
+					],
+					context,
+				);
+			let fallback = await grep(literal ? "-F" : "-P");
+			if (fallback !== undefined && fallback.exitCode > 1 && !literal) fallback = await grep("-E");
 			if (fallback === undefined) throw invalid("args", "neither rg nor grep is installed on this machine");
 			return answered(checked(fallback));
 		},
