@@ -10,6 +10,8 @@ pi-roam plugin install npm:pi-roam-scheduler
 
 You can also paste `npm:pi-roam-scheduler` into **Add plugin** on the Plugins page.
 
+**Using the Mac app?** It [can't install from npm yet](https://github.com/diegopetrucci/pi-roam-plugins/issues/4). Paste `git:github.com/diegopetrucci/pi-roam-plugins` into **Add plugin** instead. This installs the whole collection and follows `main`, so you may get changes before they are released.
+
 ## Use
 
 Add a **Schedule** to a session and fill in its prompt, time, days and time zone. Or ask the session's agent, for example "every weekday at 08:30, summarise my open pull requests".
