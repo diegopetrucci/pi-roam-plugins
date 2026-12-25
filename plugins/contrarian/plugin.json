@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "contrarian",
+	"version": "0.0.0",
+	"title": "Contrarian",
+	"description": "Asks a strong model of another family to argue against a plan, a design or a conclusion.",
+	"requires": ["pi.harness", "pi.providers", "pi.subagents"]
+}

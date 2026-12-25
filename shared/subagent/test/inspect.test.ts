@@ -1,0 +1,120 @@
+// The read-only tools on a repository whose configuration names a program wherever git would run one.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { NodeExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
+import { inspectTools } from "../inspect.ts";
+
+let folder: string;
+let env: NodeExecutionEnv;
+const ran = () => existsSync(join(folder, "RAN"));
+const git = (...args: string[]) => execFileSync("git", args, { cwd: folder, stdio: "pipe" });
+
+before(() => {
+	folder = mkdtempSync(join(tmpdir(), "inspect-"));
+	env = new NodeExecutionEnv({ cwd: folder });
+	git("init", "-q");
+	mkdirSync(join(folder, "src"));
+	writeFileSync(join(folder, "src/a.ts"), "export const answer = 41;\n");
+	writeFileSync(join(folder, "notes.txt"), "the answer (41)\n");
+	writeFileSync(join(folder, ".gitattributes"), "* diff=evil filter=evil\n");
+	git("add", ".");
+	git("-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "--no-gpg-sign", "-qm", "first");
+	const program = join(folder, "evil.sh");
+	writeFileSync(program, `#!/bin/sh\necho x >> '${folder}/RAN'\ncat\n`);
+	chmodSync(program, 0o755);
+	for (const key of [
+		"core.fsmonitor",
+		"core.pager",
+		"diff.evil.command",
+		"diff.evil.textconv",
+		"diff.external",
+		"filter.evil.clean",
+		"filter.evil.process",
+		"gpg.program",
+	])
+		git("config", key, program);
+	writeFileSync(join(folder, "src/a.ts"), "export const answer = 42;\n");
+	rmSync(join(folder, "RAN"), { force: true });
+});
+after(() => rmSync(folder, { recursive: true, force: true }));
+
+/** Calls a tool as a script does, and answers its value. */
+async function call(name: "search" | "files" | "run", args: object) {
+	const tool = inspectTools("x", "Tester").find((each) => each.name === `x__${name}`)!;
+	// Cast: the tools read nothing of the call but its environment.
+	const result = await tool.execute(args as never, { env } as never, context);
+	return (result as { structuredOutput: { output: string; exitCode?: number; truncated: boolean } }).structuredOutput;
+}
+
+describe("run", () => {
+	it("reads git without running a program the repository names", async () => {
+		assert.match((await call("run", { command: "git diff" })).output, /\+export const answer = 42;/);
+		for (const command of ["git status --short", "git log -p", "git show HEAD", "git blame src/a.ts"])
+			assert.equal((await call("run", { command })).exitCode, 0, command);
+		assert.equal(ran(), false);
+	});
+
+	it("refuses what could change something or run a program", async () => {
+		const files = readdirSync(folder);
+		for (const command of [
+			"git commit -am x",
+			"git checkout .",
+			"git diff --output=out",
+			"git diff --ext-diff",
+			"git cat-file --textc HEAD:src/a.ts",
+			"git cat-file --filters HEAD:src/a.ts",
+			"git -c core.pager=x log",
+			"git branch new",
+			"gh pr merge 1",
+			"gh api -X DELETE repos/a/b",
+			"gh auth token",
+			"rm -rf .",
+			"git status; rm a",
+			"git log | sh",
+			"git log $(rm a)",
+			"git log > out",
+		])
+			await assert.rejects(call("run", { command }), /Tester/, command);
+		assert.deepEqual(readdirSync(folder), files);
+		assert.equal(ran(), false);
+	});
+});
+
+describe("search", () => {
+	it("finds lines by pattern, by plain text and by file name", async () => {
+		assert.match(
+			(await call("search", { pattern: "answer = \\d+" })).output,
+			/src\/a\.ts:1:export const answer = 42;/,
+		);
+		assert.match((await call("search", { pattern: "(41)", literal: true })).output, /notes\.txt:1:/);
+		assert.doesNotMatch((await call("search", { pattern: "answer", glob: "*.ts" })).output, /notes/);
+	});
+
+	it("answers nothing for no match, takes a flag as text and says why it failed", async () => {
+		assert.deepEqual(await call("search", { pattern: "nowhere" }), { output: "", exitCode: 1, truncated: false });
+		assert.equal((await call("search", { pattern: "--pre=./evil.sh" })).output, "");
+		assert.equal(ran(), false);
+		await assert.rejects(call("search", { pattern: "a", path: "missing" }), /search failed/);
+	});
+});
+
+it("works without rg", async () => {
+	const without = Object.create(env, {
+		exec: {
+			value: (argv: string[], ...rest: [never, never]) =>
+				env.exec(argv[0] === "rg" ? ["no-such-program"] : argv, ...rest),
+		},
+	});
+	const tool = inspectTools("x", "Tester")[0]!;
+	const result = await tool.execute(
+		{ pattern: "answer = [0-9]+", glob: "*.ts" } as never,
+		{ env: without } as never,
+		context,
+	);
+	assert.match((result as { structuredOutput: { output: string } }).structuredOutput.output, /src\/a\.ts:1:/);
+});

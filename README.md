@@ -4,6 +4,15 @@ A collection of [Pi Roam](https://pi.dev) plugins I made. (For the pi CLI, see [
 
 ## Plugins
 
+### Subagents
+
+- [`code-reviewer`](./plugins/code-reviewer): Asks a strong model of another family to review a change against its task.
+- [`contrarian`](./plugins/contrarian): Asks a strong model of another family to argue against a plan, a design or a conclusion.
+- [`developer`](./plugins/developer): Hands one task to a subagent that implements and checks it.
+- [`oracle`](./plugins/oracle): Asks the strongest model of your session's own provider for a second opinion.
+
+### Automation
+
 - [`scheduler`](./plugins/scheduler): Sends a prompt to a session's agent at a set time, on the days you choose.
 
 ## Install
@@ -33,6 +42,8 @@ npm ci --ignore-scripts
 npm run format
 npm run ci
 ```
+
+The subagent plugins share the code in `shared/subagent`. Edit it there, then run `npm run sync:shared` to copy it into each plugin.
 
 To try your changes, install the checkout once with `pi-roam plugin install "$PWD"`, then run `pi-roam apply` after each edit.
 

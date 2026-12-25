@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "developer",
+	"version": "0.0.0",
+	"title": "Developer",
+	"description": "Hands one task to a subagent that implements and checks it in your folder.",
+	"requires": ["pi.harness", "pi.providers", "pi.subagents"]
+}

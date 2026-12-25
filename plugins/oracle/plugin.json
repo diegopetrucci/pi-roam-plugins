@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "oracle",
+	"version": "0.0.0",
+	"title": "Oracle",
+	"description": "Asks the strongest model of your session's own provider for a second opinion.",
+	"requires": ["pi.harness", "pi.providers", "pi.subagents"]
+}
