@@ -21,7 +21,7 @@ before(() => {
 	mkdirSync(join(folder, "src"));
 	writeFileSync(join(folder, "src/a.ts"), "export const answer = 41;\n");
 	writeFileSync(join(folder, "notes.txt"), "the answer (41)\n");
-	writeFileSync(join(folder, ".gitattributes"), "* diff=evil filter=evil\n");
+	writeFileSync(join(folder, ".gitattributes"), "* diff=evil filter=e=vil merge=evil\n");
 	const commit = (at: string) => {
 		git("-C", at, "add", ".");
 		git(
@@ -42,6 +42,25 @@ before(() => {
 	git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", "./module", "module");
 	commit(".");
 	git("tag", "v1");
+	// A merge whose two sides changed one file, and a signed commit.
+	const change = (text: string) => {
+		writeFileSync(join(folder, "notes.txt"), text);
+		commit(".");
+	};
+	git("branch", "side");
+	change("ours\n");
+	git("checkout", "-q", "side");
+	change("theirs\n");
+	git("checkout", "-q", "-");
+	assert.throws(() => git("merge", "-q", "side"), "a conflict");
+	change("both\n");
+	const signed = execFileSync("git", ["cat-file", "commit", "HEAD"], { cwd: folder, encoding: "utf8" }).replace(
+		"\n\n",
+		"\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n x\n -----END PGP SIGNATURE-----\n\n",
+	);
+	const id = execFileSync("git", ["hash-object", "-t", "commit", "-w", "--stdin"], { cwd: folder, input: signed });
+	git("reset", "-q", "--hard", id.toString().trim());
+	writeFileSync(join(folder, "notes.txt"), "the answer (41)\n");
 	const program = join(folder, "evil.sh");
 	writeFileSync(program, `#!/bin/sh\necho x >> '${folder}/RAN'\ncat\n`);
 	chmodSync(program, 0o755);
@@ -51,9 +70,11 @@ before(() => {
 		"diff.evil.command",
 		"diff.evil.textconv",
 		"diff.external",
-		"filter.evil.clean",
-		"filter.evil.process",
+		"filter.e=vil.clean",
+		"filter.e=vil.process",
 		"gpg.program",
+		"merge.evil.driver",
+		"pager.log",
 	])
 		git("config", key, program);
 	git("-C", "module", "config", "filter.inner.clean", program);
@@ -83,6 +104,10 @@ describe("run", () => {
 			"git blame src/a.ts",
 			"git describe --tags",
 			"git ls-files -m",
+			"git show --remerge-diff HEAD",
+			"git log --diff-merges=r -p",
+			"git log '--format=%+G?'",
+			"git log '--format=% GS'",
 		])
 			assert.equal((await call("run", { command })).exitCode, 0, command);
 		assert.equal(ran(), false);

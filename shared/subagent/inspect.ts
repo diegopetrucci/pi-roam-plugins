@@ -122,32 +122,47 @@ function runTool(namespace: string, title: string) {
 			const env = shell(api.env);
 			const words = guard.tokenizeSegment(command);
 			// Run without a shell, so that only the guard's reading of the command counts.
-			const argv =
+			const result =
 				words[0] === "git"
-					? withConfig(guard.tokenizeSegment(guard.buildSafeGitCommand(words)), await noFilters(env, context))
-					: words;
-			const result = await capture(env, argv, context);
+					? await capture(
+							env,
+							guard.tokenizeSegment(guard.buildSafeGitCommand(words)),
+							context,
+							await noPrograms(env, context),
+						)
+					: await capture(env, words, context);
 			if (result === undefined) throw invalid("args", `${words[0]} is not installed on this machine`);
 			return answered(result);
 		},
 	});
 }
 
-const withConfig = ([git = "git", ...rest]: readonly string[], config: readonly string[]) => [
-	git,
-	...config.flatMap((each) => ["-c", each]),
-	...rest,
-];
+/** The settings that name a program git may run while it reads. */
+const NAMES_A_PROGRAM =
+	/^(filter\..+\.(clean|smudge|process)|diff\.(external|.+\.(command|textconv))|merge\..+\.driver|gpg\.(.+\.)?(program|defaultkeycommand)|core\.(askpass|editor|fsmonitor|gitproxy|pager|sshcommand)|credential\.(.+\.)?helper|pager\..+)$/is;
 
-/** Turns off the filters the repository's configuration names: git runs them to compare a changed file. */
-async function noFilters(env: ExecutionEnv, context: Context): Promise<string[]> {
-	const listed = await capture(env, ["git", "config", "--name-only", "--get-regexp", "^filter\\."], context);
-	const names = (listed?.output ?? "").split("\n").flatMap((line) => /^filter\.(.+)\.[^.]+$/.exec(line)?.[1] ?? []);
-	return [...new Set(names)].flatMap((name) => [
-		`filter.${name}.clean=`,
-		`filter.${name}.smudge=`,
-		`filter.${name}.process=`,
-		`filter.${name}.required=false`,
+/**
+ * The environment that empties each such setting git has here, wherever it is set. The guard refuses the flags known to
+ * run one; this holds for those it doesn't know. By environment, since `-c` can't name a setting with a `=` in it.
+ */
+async function noPrograms(env: ExecutionEnv, context: Context): Promise<Record<string, string>> {
+	const listed = await capture(env, ["git", "config", "--list", "--name-only", "-z"], context);
+	if (listed?.truncated) throw invalid("args", "the git configuration is too large to check");
+	const names = new Set((listed?.output ?? "").split("\0").filter((name) => NAMES_A_PROGRAM.test(name)));
+	const settings: [string, string][] = [["gpg.program", ""]];
+	for (const name of names) {
+		settings.push([name, ""]);
+		// A required filter that does nothing would fail the command.
+		if (/^filter\./i.test(name)) settings.push([name.replace(/[^.]+$/, "required"), "false"]);
+	}
+	return Object.fromEntries([
+		["GIT_CONFIG_COUNT", String(settings.length)],
+		// Reading an object a partial clone lacks would fetch it.
+		["GIT_NO_LAZY_FETCH", "1"],
+		...settings.flatMap(([name, value], at) => [
+			[`GIT_CONFIG_KEY_${at}`, name],
+			[`GIT_CONFIG_VALUE_${at}`, value],
+		]),
 	]);
 }
 
@@ -157,13 +172,18 @@ function shell(env: ExecutionEnv | undefined): ExecutionEnv {
 }
 
 /** Runs `argv` without a shell; `undefined` when the program isn't installed. */
-async function capture(env: ExecutionEnv, argv: readonly string[], context: Context) {
+async function capture(
+	env: ExecutionEnv,
+	argv: readonly string[],
+	context: Context,
+	variables: Record<string, string> = {},
+) {
 	let output = "";
 	let truncated = false;
 	const result = await env.exec(
 		argv,
 		{
-			env: QUIET_ENV,
+			env: { ...QUIET_ENV, ...variables },
 			timeout: TIMEOUT_SECONDS,
 			onOutput: (text) => {
 				if (output.length < MAX_OUTPUT) output += text;
