@@ -13,6 +13,7 @@ A collection of [Pi Roam](https://pi.dev) plugins I made. (For the pi CLI, see [
 
 ### Automation
 
+- [`notify`](./plugins/notify): Notifies you when an agent finishes, on your computer or your phone.
 - [`scheduler`](./plugins/scheduler): Sends a prompt to a session's agent at a set time, on the days you choose.
 
 ## Install

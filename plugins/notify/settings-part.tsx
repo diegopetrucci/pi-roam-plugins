@@ -1,0 +1,91 @@
+// The settings' part on their Settings face: a switch or a field per way to notify, and a test.
+import { Button, Stack, Text } from "@earendil-works/elanor-react";
+import {
+	ErrorLine,
+	InputRow,
+	RowList,
+	RowNote,
+	SwitchRow,
+	type ThingSettingsProps,
+	useAction,
+	useMessages,
+} from "@earendil-works/pi-roam/v1/web";
+import { useState } from "react";
+import type { SettingsChange, SettingsKind } from "./contract.ts";
+import { messages } from "./messages.ts";
+
+export const SETTINGS_READ = ["settings"] as const;
+
+export function SettingsPart({ held, readOnly }: ThingSettingsProps<typeof SettingsKind, typeof SETTINGS_READ>) {
+	const { desktop, sound, ntfy } = held.data.settings;
+	const edit = readOnly ? undefined : held.can.edit;
+	const action = useAction(held);
+	const { t } = useMessages(messages);
+	// The address typed and not saved yet; none: the field shows the saved one.
+	const [draft, setDraft] = useState<string>();
+	// What the last test came to; none once a setting changes.
+	const [problems, setProblems] = useState<readonly string[]>();
+	const typed = draft?.trim();
+	const unsaved = typed !== undefined && typed !== ntfy;
+	const change = async (fields: SettingsChange) => {
+		if (edit === undefined) return false;
+		setProblems(undefined);
+		return (await action.run((ctx) => edit.change(fields, ctx))).kind === "done";
+	};
+	const save = async () => {
+		if (unsaved && (await change({ ntfy: typed }))) setDraft((now) => (now === draft ? undefined : now));
+	};
+	const test = async () => {
+		if (edit === undefined) return;
+		setProblems(undefined);
+		const result = await action.run((ctx) => edit.test({}, ctx));
+		if (result.kind === "done") setProblems(result.value);
+	};
+	const toggle = (field: "desktop" | "sound") =>
+		edit === undefined ? undefined : (on: boolean) => void change({ [field]: on });
+	const anyOn = desktop || sound || ntfy !== "";
+	return (
+		<Stack align="stretch" gap="small">
+			<RowNote>{t("about")}</RowNote>
+			<RowList>
+				<SwitchRow
+					checked={desktop}
+					description={t("desktopWhere")}
+					disabled={action.pending}
+					label={t("desktop")}
+					onChange={toggle("desktop")}
+				/>
+				<SwitchRow
+					checked={sound}
+					description={t("desktopWhere")}
+					disabled={action.pending}
+					label={t("sound")}
+					onChange={toggle("sound")}
+				/>
+				{edit !== undefined && (
+					<InputRow
+						description={t("ntfyWhere")}
+						end={
+							<Button disabled={!unsaved} hierarchy="secondary" onClick={save} pending={action.pending}>
+								{t("save")}
+							</Button>
+						}
+						label={t("ntfy")}
+						onChange={setDraft}
+						onSubmit={() => void save()}
+						placeholder="https://ntfy.sh/my-secret-topic"
+						value={draft ?? ntfy}
+					/>
+				)}
+			</RowList>
+			{edit !== undefined && (
+				<Button disabled={!anyOn || unsaved} hierarchy="secondary" onClick={test} pending={action.pending}>
+					{t("test")}
+				</Button>
+			)}
+			{!anyOn && <Text>{t("nothingOn")}</Text>}
+			{problems?.length === 0 && <Text>{t("sent")}</Text>}
+			<ErrorLine text={action.error ?? (problems?.length ? problems.join("\n") : undefined)} />
+		</Stack>
+	);
+}

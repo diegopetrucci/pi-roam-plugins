@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "notify",
+	"version": "0.0.0",
+	"title": "Notify",
+	"description": "Notifies you when an agent finishes and waits for you, on your computer or your phone.",
+	"requires": ["pi.sessions"]
+}

@@ -1,0 +1,39 @@
+{
+	"name": "pi-roam-notify",
+	"version": "0.0.0",
+	"description": "A Pi Roam plugin that notifies you when an agent finishes and waits for you, on your computer or your phone.",
+	"keywords": [
+		"pi-roam-plugin",
+		"pi-roam",
+		"pi",
+		"notifications",
+		"ntfy"
+	],
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/diegopetrucci/pi-roam-plugins.git",
+		"directory": "plugins/notify"
+	},
+	"type": "module",
+	"exports": {
+		"./contract": "./contract.ts"
+	},
+	"files": [
+		"*",
+		"CHANGELOG.md",
+		"!test"
+	],
+	"publishConfig": {
+		"access": "public"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "1.11.0"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	}
+}
