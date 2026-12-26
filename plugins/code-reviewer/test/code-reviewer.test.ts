@@ -21,6 +21,7 @@ it("asks a model of another provider, which can read and use MCP but change noth
 			addServer: "tools.pi__mcp__server__make({})",
 		},
 	});
+	assert.match(probes.files!, /notes/, "it works in the folder it was given");
 	assert.equal(answer.answer, "Checked.");
 	assert.match(subagent.name, /^code-reviewer-/);
 	assert.equal(subagent.archived, true);

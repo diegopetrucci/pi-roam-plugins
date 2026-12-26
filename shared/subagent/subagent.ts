@@ -89,10 +89,16 @@ function startTool(namespace: string, role: Role, hasOwnTools: boolean) {
 		description: `${role.description} Starts a subagent, waits for it (often minutes) and answers \`{ answer, model }\`.`,
 		parameters: obj({
 			task: described(str({ min: 1 }), "Everything it needs to know: it sees none of this conversation."),
+			folder: opt(
+				described(
+					str({ min: 1 }),
+					"The full path of the folder it works in, such as another checkout; left out: yours.",
+				),
+			),
 			model: opt(described(ModelChoice, `Only when a person asked for one: ids from ${LIST_MODELS}.`)),
 		}),
 		structuredOutputSchema: obj({ answer: str(), model: str() }),
-		execute: async ({ task, model }, api, context) => {
+		execute: async ({ task, folder, model }, api, context) => {
 			const attempts: readonly Attempt[] =
 				model !== undefined
 					? [{ label: model.model, model }]
@@ -106,6 +112,7 @@ function startTool(namespace: string, role: Role, hasOwnTools: boolean) {
 						name: `${role.name}-${api.taskId}${failures.length === 0 ? "" : `-${failures.length + 1}`}`,
 						task: `${role.prompt}\n\n${ENDING}\n\n# Your task\n\n${task}`,
 						...(model === undefined ? {} : { model }),
+						...(folder === undefined ? {} : { location: { folder } }),
 						tools: [...role.tools, "codemode", ...(hasOwnTools ? [namespace] : []), ...mcpNamespaces(api)],
 						once: true,
 					},

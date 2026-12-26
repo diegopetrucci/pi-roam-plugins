@@ -1,6 +1,6 @@
 // Runs a plugin's tool in a real session: its main agent and the subagent it starts answer from scripts, and both write
 // what they saw through a connected MCP server.
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -55,6 +55,7 @@ export async function runRole({
 }): Promise<Seen> {
 	const folder = mkdtempSync(join(tmpdir(), "run-role-"));
 	const notes = join(folder, "notes");
+	writeFileSync(notes, "");
 	const t = await testServer({ plugins: [root, TEST_MODEL_PROVIDER] }, context);
 	const asServer = <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>) => t.host.root(fn, context);
 	try {
@@ -74,7 +75,7 @@ export async function runRole({
 		];
 		const asks = callAnswer("codemode", {
 			code:
-				`const answer = await tools.${tool}({ task: "Look into it." }); ` +
+				`const answer = await tools.${tool}({ task: "Look into it.", folder: ${JSON.stringify(folder)} }); ` +
 				"const { agents } = await tools.pi__subagents__tools__list({ archived: true }); " +
 				note("{ answer, subagent: agents[0] }"),
 		});

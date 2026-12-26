@@ -16,7 +16,7 @@ You can also paste `npm:pi-roam-developer` into **Add plugin** on the Plugins pa
 
 Ask your agent, for example "have the developer add a `--json` flag, with tests". It can also decide to hand over a task by itself.
 
-The developer works in your session's folder, on your session's model. It implements only that task, runs the checks and reports what it changed. To use another model, name it in your request.
+The developer works in your session's folder, or in another one if you name it, on your session's model. It implements only that task, runs the checks and reports what it changed. To use another model, name it in your request.
 
 ## What the subagent can do
 

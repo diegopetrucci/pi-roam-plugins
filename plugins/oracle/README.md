@@ -27,6 +27,7 @@ It also has code mode and the tools of **every connected MCP server**. Those run
 ## Good to know
 
 - The subagent sees none of your conversation, only what your agent puts in the task.
+- It works in your session's folder, or in another one if you name it.
 - You can watch it work in the session's list of subagents. It is archived once it has answered.
 - It needs Pi Roam's own subagents and code mode to be on.
 - If your account can't use the chosen model, the next best one is tried, up to three.
