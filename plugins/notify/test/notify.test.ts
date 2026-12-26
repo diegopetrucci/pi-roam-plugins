@@ -2,8 +2,10 @@
 // ntfy topic when an agent finishes, fails or is stopped, and who may change the settings.
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { symlink } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
@@ -18,7 +20,7 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { makeWorkspace, OneThing, setRowFacts, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	callAnswer,
@@ -26,6 +28,7 @@ import {
 	owner,
 	type PagePerson,
 	person,
+	ROOT_CONVERSATION,
 	refused,
 	TEST_MODEL_PROVIDER,
 	type TestServer,
@@ -58,19 +61,28 @@ beforeEach(async () => {
 		response.writeHead(status).end("{}");
 	}).listen(0, "127.0.0.1");
 	await once(ntfy, "listening");
-	t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
-	me = await owner(t, context);
-	pi = await asServer(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
-	settings = await asServer(async (ctx) => {
-		const { thing } = await ctx.get(OneThing, { kind: SettingsKind.name });
-		return (await until(thing, (id) => id !== "", within("the settings", ctx))) as ThingId;
-	});
-	await holding(me, (ref, ctx) => ref.change!({ desktop: false, ntfy: topic() }, ctx));
+	await start([ROOT, TEST_MODEL_PROVIDER]);
+	await configure();
 });
 afterEach(async () => {
 	await t?.close(context);
 	ntfy.close();
 });
+
+async function start(plugins: string[]): Promise<void> {
+	t = await testServer({ plugins }, context);
+	me = await owner(t, context);
+	pi = await asServer(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
+}
+
+/** Finds the settings, made with the plugin, and has only the ntfy stand-in notified. */
+async function configure(): Promise<void> {
+	settings = await asServer(async (ctx) => {
+		const { thing } = await ctx.get(OneThing, { kind: SettingsKind.name });
+		return (await until(thing, (id) => id !== "", within("the settings", ctx))) as ThingId;
+	});
+	await holding(me, (ref, ctx) => ref.change!({ desktop: false, ntfy: topic() }, ctx));
+}
 
 const topic = () => `http://127.0.0.1:${(ntfy.address() as AddressInfo).port}/ntfy/pi-test`;
 
@@ -145,6 +157,32 @@ describe("a session's agent", () => {
 		await pause(QUIET_MS);
 		assert.deepEqual(received, []);
 	});
+});
+
+it("follows every session that works as the plugin starts, however many", async () => {
+	await t.close(context);
+	await start([TEST_MODEL_PROVIDER]);
+	const show = (row: WorkspaceId, working: boolean) =>
+		asServer(async (ctx) => {
+			const run = working ? "busy" : "idle";
+			const summary = { run, busy: working ? 1 : 0, answeredAt: 0, main: ROOT_CONVERSATION };
+			const facts = { row, attention: working ? "working" : "none", summary } as const;
+			await setRowFacts(await ctx.get(Things, {}), SessionWorkspace, facts, ctx);
+		});
+	const sessions: WorkspaceId[] = [];
+	// More than a list's first page has.
+	for (let n = 1; n <= 60; n++) sessions.push(await session(`Session ${n}`));
+	for (const each of sessions) await show(each, true);
+	await symlink(ROOT, join(t.userRoot, "notify"));
+	await t.apply(context);
+	await configure();
+	await pause(QUIET_MS);
+	await show(sessions[59]!, false);
+	await eventually("the notification", () => received.length > 0);
+	assert.deepEqual(
+		received.map((note) => (note as { title: string }).title),
+		["Session 60"],
+	);
 });
 
 describe("the settings", () => {
