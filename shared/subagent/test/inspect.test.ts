@@ -42,6 +42,11 @@ before(() => {
 	git("-c", "protocol.file.allow=always", "submodule", "--quiet", "add", "./module", "module");
 	commit(".");
 	git("tag", "v1");
+	// A repository it borrows objects from.
+	git("init", "-q", ".git/other");
+	writeFileSync(join(folder, ".git/other/c.txt"), "c\n");
+	commit(".git/other");
+	writeFileSync(join(folder, ".git/objects/info/alternates"), `${join(folder, ".git/other/.git/objects")}\n`);
 	// A merge whose two sides changed one file, and a signed commit.
 	const change = (text: string) => {
 		writeFileSync(join(folder, "notes.txt"), text);
@@ -52,8 +57,14 @@ before(() => {
 	git("checkout", "-q", "side");
 	change("theirs\n");
 	git("checkout", "-q", "-");
-	assert.throws(() => git("merge", "-q", "side"), "a conflict");
+	assert.throws(() =>
+		git(
+			...["-c", "user.name=T", "-c", "user.email=t@example.invalid", "-c", "merge.ff=true"],
+			...["merge", "-q", "side"],
+		),
+	);
 	change("both\n");
+	git("rev-parse", "--verify", "HEAD^2");
 	const signed = execFileSync("git", ["cat-file", "commit", "HEAD"], { cwd: folder, encoding: "utf8" }).replace(
 		"\n\n",
 		"\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n x\n -----END PGP SIGNATURE-----\n\n",
@@ -65,6 +76,8 @@ before(() => {
 	writeFileSync(program, `#!/bin/sh\necho x >> '${folder}/RAN'\ncat\n`);
 	chmodSync(program, 0o755);
 	for (const key of [
+		"alias.whatchanged",
+		"core.alternateRefsCommand",
 		"core.fsmonitor",
 		"core.pager",
 		"diff.evil.command",
@@ -76,7 +89,7 @@ before(() => {
 		"merge.evil.driver",
 		"pager.log",
 	])
-		git("config", key, program);
+		git("config", key, key.startsWith("alias.") ? `!${program}` : program);
 	git("-C", "module", "config", "filter.inner.clean", program);
 	git("-C", "module", "config", "diff.inner.textconv", program);
 	writeFileSync(join(folder, "module/b.txt"), "two\n");
@@ -108,8 +121,27 @@ describe("run", () => {
 			"git log --diff-merges=r -p",
 			"git log '--format=%+G?'",
 			"git log '--format=% GS'",
+			"git log --alternate-refs",
+			"git diff --ignore-submodules=all",
 		])
 			assert.equal((await call("run", { command })).exitCode, 0, command);
+		assert.equal(ran(), false);
+	});
+
+	it("runs no alias in place of a command, and no setting an outer git passed on", async () => {
+		// Newer versions of git only run it as an alias.
+		await call("run", { command: "git whatchanged -1" });
+		process.env.GIT_CONFIG_PARAMETERS = `'filter.e=vil.process'='${join(folder, "evil.sh")}'`;
+		try {
+			await call("run", { command: "git status --short" });
+		} finally {
+			delete process.env.GIT_CONFIG_PARAMETERS;
+		}
+		assert.equal(ran(), false);
+	});
+
+	it("reads `#` as text, and a second line as part of the word it is in", async () => {
+		assert.notEqual((await call("run", { command: "git log #'\n./evil.sh #'" })).exitCode, 0);
 		assert.equal(ran(), false);
 	});
 
@@ -127,12 +159,14 @@ describe("run", () => {
 			"git diff --submodule",
 			"git diff --ignore-submodules=none",
 			"git status --ignore-sub=none",
+			"git status --no-ignore-submodules",
 			"git describe --tags --dirty",
 			"git ls-files --recurse-submodules",
 			"git branch new",
 			"gh pr merge 1",
 			"gh api -X DELETE repos/a/b",
 			"gh api -iXDELETE repos/a/b",
+			"gh -p search api -XDELETE repos/a/b",
 			"gh api -iX DELETE repos/a/b",
 			"gh api -if name=x repos/a/b",
 			"gh api --method=QUERY repos/a/b",

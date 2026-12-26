@@ -1,7 +1,5 @@
-// Copied from diegopetrucci/pi-extensions, shared/read-only-bash/read-only-bash.ts, but for what it let through:
-// - `git cat-file --textc`: git's short form of `--textconv`, which runs a program the repository's configuration names.
-// - Work inside submodules, whose own configuration names programs too and takes none of the overrides below.
-// - `gh api -iXDELETE`, flags grouped in one word, and `gh api` with a method other than those it listed.
+// Copied from diegopetrucci/pi-extensions, shared/read-only-bash/read-only-bash.ts, without its `guardBashCommand`: here
+// `inspect.ts` empties the git settings that name a program, and runs the command without a shell.
 import * as path from "node:path";
 
 export function createReadOnlyBash(roleLabel: string) {
@@ -127,7 +125,7 @@ export function createReadOnlyBash(roleLabel: string) {
 			},
 		],
 	};
-	const GH_GLOBAL_OPTIONS_WITH_VALUE = new Set(["--repo", "-R", "--hostname", "--jq", "-q", "--template"]);
+	const GH_ROOT_FLAGS = new Set(["--help", "-h", "--version"]);
 	const READ_ONLY_GH_API_METHODS = new Set(["GET", "HEAD"]);
 
 	function stripTokenQuotes(token: string): string {
@@ -401,8 +399,9 @@ export function createReadOnlyBash(roleLabel: string) {
 
 	/** Also in the short forms git takes: `--ignore-sub` for `--ignore-submodules`. */
 	function looksIntoSubmodules(subcommand: string | undefined, token: string): boolean {
+		if (/^--ignore-submodules(=(all|dirty))?$/.test(token)) return false;
 		if (/^--(submodule|recurse|ignore-su)/.test(token)) return true;
-		if (subcommand === "status") return token.startsWith("--ignore-");
+		if (subcommand === "status") return /^--(no-)?ignore-/.test(token);
 		// `--dirty` and `--broken`.
 		if (subcommand === "describe") return /^--(di|b)/.test(token);
 		return subcommand === "ls-files" && token.startsWith("--rec");
@@ -516,11 +515,9 @@ export function createReadOnlyBash(roleLabel: string) {
 		while (index < tokens.length) {
 			const token = tokens[index];
 			if (!token.startsWith("-")) break;
-			if (GH_GLOBAL_OPTIONS_WITH_VALUE.has(token)) {
-				index += 2;
-				continue;
-			}
-			index += 1;
+			// As gh reads it: before the command, any other flag without its value attached takes the next word.
+			const takesNext = token.startsWith("--") ? !token.includes("=") : token.length === 2;
+			index += takesNext && !GH_ROOT_FLAGS.has(token) ? 2 : 1;
 		}
 		return { command: tokens[index]?.toLowerCase(), subcommand: tokens[index + 1]?.toLowerCase() };
 	}

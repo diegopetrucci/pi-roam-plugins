@@ -133,7 +133,7 @@ function runTool(namespace: string, title: string) {
 
 /** The settings that name a program git may run while it reads. */
 const NAMES_A_PROGRAM =
-	/^(filter\..+\.(clean|smudge|process)|diff\.(external|.+\.(command|textconv))|merge\..+\.driver|gpg\.(.+\.)?(program|defaultkeycommand)|core\.(askpass|editor|fsmonitor|gitproxy|pager|sshcommand)|credential\.(.+\.)?helper|pager\..+)$/is;
+	/^(filter\..+\.(clean|smudge|process)|diff\.(external|.+\.(command|textconv))|merge\..+\.driver|gpg\.(.+\.)?(program|defaultkeycommand)|core\.(alternaterefscommand|askpass|editor|fsmonitor|gitproxy|pager|sshcommand)|credential\.(.+\.)?helper|pager\..+|alias\.whatchanged(\.command)?)$/is;
 
 /**
  * The environment that empties each such setting git has here, wherever it is set. The guard refuses the flags known to
@@ -150,6 +150,8 @@ async function noPrograms(env: ExecutionEnv, context: Context): Promise<Record<s
 		if (/^filter\./i.test(name)) settings.push([name.replace(/[^.]+$/, "required"), "false"]);
 	}
 	return Object.fromEntries([
+		// What an outer `git -c` passed on, which would win over the settings below.
+		["GIT_CONFIG_PARAMETERS", ""],
 		["GIT_CONFIG_COUNT", String(settings.length)],
 		// Reading an object a partial clone lacks would fetch it.
 		["GIT_NO_LAZY_FETCH", "1"],
