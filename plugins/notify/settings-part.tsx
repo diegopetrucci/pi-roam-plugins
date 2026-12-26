@@ -23,13 +23,14 @@ export function SettingsPart({ held, readOnly }: ThingSettingsProps<typeof Setti
 	const { t } = useMessages(messages);
 	// The address typed and not saved yet; none: the field shows the saved one.
 	const [draft, setDraft] = useState<string>();
-	// What the last test came to; none once a setting changes.
-	const [problems, setProblems] = useState<readonly string[]>();
+	// What the last test came to, shown while the settings are those it was sent with.
+	const [tested, setTested] = useState<{ readonly with: string; readonly problems: readonly string[] }>();
+	const current = JSON.stringify([desktop, sound, ntfy]);
+	const problems = tested?.with === current ? tested.problems : undefined;
 	const typed = draft?.trim();
 	const unsaved = typed !== undefined && typed !== ntfy;
 	const change = async (fields: SettingsChange) => {
 		if (edit === undefined) return false;
-		setProblems(undefined);
 		return (await action.run((ctx) => edit.change(fields, ctx))).kind === "done";
 	};
 	const save = async () => {
@@ -37,9 +38,9 @@ export function SettingsPart({ held, readOnly }: ThingSettingsProps<typeof Setti
 	};
 	const test = async () => {
 		if (edit === undefined) return;
-		setProblems(undefined);
+		setTested(undefined);
 		const result = await action.run((ctx) => edit.test({}, ctx));
-		if (result.kind === "done") setProblems(result.value);
+		if (result.kind === "done") setTested({ with: current, problems: result.value });
 	};
 	const toggle = (field: "desktop" | "sound") =>
 		edit === undefined ? undefined : (on: boolean) => void change({ [field]: on });
