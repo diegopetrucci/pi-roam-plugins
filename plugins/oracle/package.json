@@ -1,7 +1,7 @@
 {
 	"name": "pi-roam-oracle",
 	"version": "0.0.0",
-	"description": "A Pi Roam plugin that lets your agent ask the strongest model of its own provider for a second opinion.",
+	"description": "A Pi Roam plugin that lets your agent ask a strong model of another family for a second opinion.",
 	"keywords": [
 		"pi-roam-plugin",
 		"pi-roam",

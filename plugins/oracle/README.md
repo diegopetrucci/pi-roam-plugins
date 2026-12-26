@@ -1,6 +1,6 @@
 # Oracle
 
-A Pi Roam plugin that lets your agent ask the strongest model of its own provider for a second opinion.
+A Pi Roam plugin that lets your agent ask a strong model of another family for a second opinion.
 
 ## Install
 
@@ -16,7 +16,7 @@ You can also paste `npm:pi-roam-oracle` into **Add plugin** on the Plugins page.
 
 Ask your agent, for example "ask the oracle why this test is flaky". It can also decide to ask by itself.
 
-The oracle runs on the strongest model of the provider your session uses. To use another model, name it in your request.
+If your session runs on a Claude model, the oracle uses a GPT model, and the other way round. With only one of them signed in, it uses the strongest model there is. To use another model, name it in your request.
 
 ## What the subagent can do
 

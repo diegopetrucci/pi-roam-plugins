@@ -1,14 +1,8 @@
-// Picks a subagent's models from those the session may use: the strongest on the asking agent's own provider, or the
-// strongest of the other model family, so that the second opinion is an independent one.
+// Picks a subagent's models from those the session may use: the strongest of the other model family, on another provider
+// when there is one, so that the second opinion is an independent one.
 
 import { CROSS_PROVIDER_PREFERENCES, PROVIDER_MODEL_PREFERENCES } from "./model-preferences.ts";
 import type { AvailableModel, CurrentModel, PickModels } from "./subagent.ts";
-
-/** The strongest first, those on the asking agent's provider before the others. */
-export const strongestHere: PickModels = (models, current) => {
-	const here = models.filter(({ provider }) => provider === current?.provider);
-	return inOrder([here.filter(reasons), here, models.filter(reasons), models]);
-};
 
 /** The strongest first: the other family on another provider, then another provider, then the other family here. */
 export const strongestElsewhere: PickModels = (models, current) => {
