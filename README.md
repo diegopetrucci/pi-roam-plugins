@@ -9,7 +9,7 @@ A collection of [Pi Roam](https://pi.dev) plugins I made. (For the pi CLI, see [
 - [`code-reviewer`](./plugins/code-reviewer): Asks a strong model of another family to review a change against its task.
 - [`contrarian`](./plugins/contrarian): Asks a strong model of another family to argue against a plan, a design or a conclusion.
 - [`developer`](./plugins/developer): Hands one task to a subagent that implements and checks it.
-- [`oracle`](./plugins/oracle): Asks the strongest model of your session's own provider for a second opinion.
+- [`oracle`](./plugins/oracle): Asks a strong model of another family for a second opinion.
 
 ### Automation
 

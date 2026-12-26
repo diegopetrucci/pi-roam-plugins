@@ -1,7 +1,7 @@
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { OracleKind, SWITCHES } from "./contract.ts";
 import { inspectNotes, inspectTools } from "./shared/inspect.ts";
-import { strongestHere } from "./shared/models.ts";
+import { strongestElsewhere } from "./shared/models.ts";
 import { serveSubagent } from "./shared/subagent.ts";
 
 /** Sol models of these versions think at `high`; the others at `xhigh`, or the most they can. */
@@ -22,12 +22,12 @@ export default defineFacet((_host, self) =>
 		name: "oracle",
 		verb: "ask",
 		description:
-			"A second opinion on analysis, debugging, a plan or a review, from the strongest model of your own provider.",
+			"A second opinion on analysis, debugging, a plan or a review, from a strong model of another family.",
 		prompt: PROMPT,
 		tools: ["read"],
 		ownTools: (namespace) => inspectTools(namespace, "Oracle"),
 		models: {
-			pick: strongestHere,
+			pick: strongestElsewhere,
 			thinking: ({ reasoning, model }) => (!reasoning ? "off" : SOL.test(model) ? "high" : "xhigh"),
 		},
 	}),
