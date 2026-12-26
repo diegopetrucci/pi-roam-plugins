@@ -11,7 +11,7 @@ it("hands a task to a subagent on the same model, which can change files, run co
 		probes: {
 			write: 'tools.write({ path: "made.txt", content: "one" })',
 			edit: 'tools.edit({ path: "made.txt", edits: [{ oldText: "one", newText: "two" }] })',
-			bash: 'tools.bash({ command: "cat made.txt" })',
+			bash: 'tools.bash({ command: "ls; cat made.txt" })',
 			again: 'tools.developer__tools__implement({ task: "x" })',
 			addServer: "tools.pi__mcp__server__make({})",
 		},
@@ -19,7 +19,7 @@ it("hands a task to a subagent on the same model, which can change files, run co
 	assert.deepEqual(answer, { answer: "Checked.", model: "faux-1" });
 	assert.match(subagent.name, /^developer-/);
 	assert.deepEqual([subagent.model.provider, subagent.model.model], [providers.here, "faux-1"]);
-	assert.match(probes.bash!, /two/);
+	assert.match(probes.bash!, /notes.*two/, "it works in the folder it was given");
 	const refused = Object.keys(probes).filter((name) => probes[name]!.startsWith("REFUSED"));
 	assert.deepEqual(refused, ["again", "addServer"], JSON.stringify(probes));
 });

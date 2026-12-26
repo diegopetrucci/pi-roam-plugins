@@ -149,6 +149,25 @@ describe("run", () => {
 	});
 });
 
+it("gives gh, which runs git itself, the same settings", async () => {
+	const seen: Record<string, string>[] = [];
+	const gh = Object.create(env, {
+		exec: {
+			value: (argv: string[], options: { env: Record<string, string> }, ...rest: [never]) => {
+				if (argv[0] !== "gh") return env.exec(argv, options, ...rest);
+				seen.push(options.env);
+				return Promise.resolve({ ok: true, value: { exitCode: 0 } });
+			},
+		},
+	});
+	await call("run", { command: "gh repo view" }, gh);
+	const emptied = Object.entries(seen[0]!).filter(([name]) => name.startsWith("GIT_CONFIG_KEY_"));
+	assert.ok(
+		emptied.some(([, setting]) => setting === "core.fsmonitor"),
+		JSON.stringify(emptied),
+	);
+});
+
 it("lists all files and folders, or those that match", async () => {
 	const entries = [
 		{ path: "notes.txt", kind: "file" },

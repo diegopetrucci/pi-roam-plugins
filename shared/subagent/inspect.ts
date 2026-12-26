@@ -122,15 +122,9 @@ function runTool(namespace: string, title: string) {
 			const env = shell(api.env);
 			const words = guard.tokenizeSegment(command);
 			// Run without a shell, so that only the guard's reading of the command counts.
-			const result =
-				words[0] === "git"
-					? await capture(
-							env,
-							guard.tokenizeSegment(guard.buildSafeGitCommand(words)),
-							context,
-							await noPrograms(env, context),
-						)
-					: await capture(env, words, context);
+			const argv = words[0] === "git" ? guard.tokenizeSegment(guard.buildSafeGitCommand(words)) : words;
+			// For `gh` too: it runs git to find the repository.
+			const result = await capture(env, argv, context, await noPrograms(env, context));
 			if (result === undefined) throw invalid("args", `${words[0]} is not installed on this machine`);
 			return answered(result);
 		},
