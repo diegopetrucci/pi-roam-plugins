@@ -1,0 +1,175 @@
+// The plugin on a real server, its sessions' workers processes of their own and their model a script: what reaches an
+// ntfy topic when an agent finishes, fails or is stopped, and who may change the settings.
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
+import { afterEach, beforeEach, describe, it } from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	idOf,
+	type PiRoamPrincipal,
+	type Reference,
+	sessionOf,
+	type ThingId,
+	until,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	callAnswer,
+	ids,
+	owner,
+	type PagePerson,
+	person,
+	refused,
+	TEST_MODEL_PROVIDER,
+	type TestServer,
+	testModelProvider,
+	testServer,
+	within,
+} from "@earendil-works/pi-roam/v1/testing";
+import { SettingsKind } from "../contract.ts";
+import { notifyPlugin } from "../plugin.ts";
+
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+/** Longer than a session must stay idle before its notification. */
+const QUIET_MS = 2_500;
+
+let t: TestServer;
+let me: PagePerson;
+let pi: WorkspaceId;
+let settings: ThingId;
+let ntfy: Server;
+let status: number;
+let received: unknown[];
+
+beforeEach(async () => {
+	status = 200;
+	received = [];
+	ntfy = createServer(async (request, response) => {
+		let body = "";
+		for await (const chunk of request) body += chunk;
+		received.push({ path: request.url, ...JSON.parse(body) });
+		response.writeHead(status).end("{}");
+	}).listen(0, "127.0.0.1");
+	await once(ntfy, "listening");
+	t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
+	me = await owner(t, context);
+	pi = await asServer(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
+	settings = await asServer(async (ctx) => {
+		const { thing } = await ctx.get(OneThing, { kind: SettingsKind.name });
+		return (await until(thing, (id) => id !== "", within("the settings", ctx))) as ThingId;
+	});
+	await holding(me, (ref, ctx) => ref.change!({ desktop: false, ntfy: topic() }, ctx));
+});
+afterEach(async () => {
+	await t?.close(context);
+	ntfy.close();
+});
+
+const topic = () => `http://127.0.0.1:${(ntfy.address() as AddressInfo).port}/ntfy/pi-test`;
+
+const asServer = <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>) => t.host.root(fn, context);
+
+const holding = <T>(
+	principal: PagePerson,
+	fn: (ref: Reference<typeof SettingsKind.contract>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+) =>
+	t.host.root(
+		async (ctx) => {
+			const thing = idOf(SettingsKind, { kind: SettingsKind.name, thing: settings })!;
+			return fn(await ctx.get(SettingsKind.contract, { workspace: pi, thing }), ctx);
+		},
+		context,
+		{ principal },
+	);
+
+/** A session named `name` whose model answers with `script`; without one it has no model. */
+async function session(name: string, script?: string[]): Promise<WorkspaceId> {
+	const provider = script && (await testModelProvider(t, { workspace: pi, by: me, script }, context));
+	const model = provider ? ({ provider, model: ids.model("faux-1"), thinking: "off" } as const) : null;
+	const by = { kind: "person", person: me.person } as const;
+	return asServer(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		return (await makeWorkspace(things, SessionWorkspace, { workspace: pi, name, input: { model }, by }, ctx))
+			.workspace;
+	});
+}
+
+const control = <T>(
+	workspace: WorkspaceId,
+	fn: (ref: Reference<typeof SessionControl>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+) => asServer(async (ctx) => fn(await ctx.get(SessionControl, { session: sessionOf(workspace) }), ctx));
+
+const send = (workspace: WorkspaceId, requestId: string) =>
+	control(workspace, (ref, ctx) =>
+		ref.send({ text: "Go.", author: { kind: "plugin", plugin: notifyPlugin.name, name: "Test" }, requestId }, ctx),
+	);
+
+async function eventually(what: string, done: () => boolean | Promise<boolean>): Promise<void> {
+	const end = Date.now() + 30_000;
+	while (!(await done())) {
+		assert.ok(Date.now() < end, `timed out: ${what}`);
+		await pause(50);
+	}
+}
+
+describe("a session's agent", () => {
+	it("is announced once when it has finished everything it was sent", async () => {
+		const garden = await session("Garden “é”", [callAnswer("bash", { command: "sleep 1" }), "Watered."]);
+		await send(garden, "1");
+		await send(garden, "2");
+		await eventually("the notification", () => received.length > 0);
+		await pause(QUIET_MS);
+		assert.deepEqual(received, [
+			{ path: "/ntfy/", topic: "pi-test", title: "Garden “é”", message: "Ready for input" },
+		]);
+	});
+
+	it("is announced when it fails", async () => {
+		await send(await session("Broken"), "1");
+		await eventually("the notification", () => received.length > 0);
+		assert.match((received[0] as { message: string }).message, /^Failed/);
+	});
+
+	it("isn't announced when a person stops it", async () => {
+		const garden = await session("Garden", [callAnswer("bash", { command: "sleep 30" }), "Watered."]);
+		await send(garden, "1");
+		await pause(1_500);
+		assert.deepEqual(await control(garden, (ref, ctx) => ref.stop({}, ctx)), { stopped: true });
+		await pause(QUIET_MS);
+		assert.deepEqual(received, []);
+	});
+});
+
+describe("the settings", () => {
+	it("send a test, and say what went wrong", async () => {
+		assert.deepEqual(await holding(me, (ref, ctx) => ref.test!({}, ctx)), []);
+		status = 403;
+		assert.deepEqual(await holding(me, (ref, ctx) => ref.test!({}, ctx)), ["ntfy answered 403"]);
+		assert.equal(received.length, 2);
+	});
+
+	it("refuse what isn't an ntfy topic", async () => {
+		await refused(
+			holding(me, (ref, ctx) => ref.change!({ ntfy: "my-topic" }, ctx)),
+			"invalid",
+			"badTopic",
+		);
+	});
+
+	it("are an Admin's: an Editor doesn't even read them", async () => {
+		const ann = await person(t, { name: "Ann", in: [pi], role: "editor" }, context);
+		await assert.rejects(
+			holding(ann, async (ref, ctx) => {
+				if (ref.settings === undefined) throw new Error("not given");
+				await until(ref.settings, () => true, ctx);
+			}),
+		);
+	});
+});

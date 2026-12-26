@@ -1,0 +1,102 @@
+// Watches every session at work, and notifies when one's agent has finished or failed.
+import {
+	attention,
+	type Context,
+	contribute,
+	type FacetHost,
+	PI_WORKSPACE,
+	type PiRoamPrincipal,
+	reportError,
+	SelectionList,
+	type SelectionRow,
+	type SelectionRowKey,
+	sleep,
+	untilAborted,
+} from "@earendil-works/pi-roam/v1";
+import { ServerRuntime, serveSelections, Things } from "@earendil-works/pi-roam/v1/server";
+import type { SessionSummary } from "@earendil-works/pi-roam/v1/sessions";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { deliver } from "./channels.ts";
+import { notifyPlugin } from "./plugin.ts";
+import { SettingsStore } from "./store.ts";
+
+/** How long a session must stay idle first: work may go on just after a run ends, as when a subagent's report starts one. */
+const SETTLE_MS = 1_000;
+
+const WorkingSessions = notifyPlugin.selection("working", {
+	kinds: [SessionWorkspace],
+	depth: "everything",
+	where: attention("working"),
+	sort: [],
+});
+
+/** What to say of a session that stopped working; nothing for one a person stopped. */
+function bodyOf({ run, reason }: SessionSummary): string | undefined {
+	if (run === "idle") return "Ready for input";
+	if (run === "failed") return reason === undefined ? "Failed" : `Failed: ${reason}`;
+	return undefined;
+}
+
+export function serveWatcher(host: FacetHost<PiRoamPrincipal>): void {
+	serveSelections(host, [WorkingSessions]);
+	contribute(host, notifyPlugin.id("watcher"), (self) => {
+		const store = self.get(SettingsStore, {});
+		const things = self.get(Things, {});
+		const runtime = self.registry(ServerRuntime);
+
+		const announce = async (session: SelectionRowKey, name: string, ctx: Context) => {
+			// None: archived or removed.
+			const facts = (await things.factsOf({ rows: [session] }, ctx))[0];
+			if (facts === undefined || facts.attention === "working" || facts.summary === null) return;
+			// The rows are sessions: the summary is theirs.
+			const body = bodyOf(facts.summary as SessionSummary);
+			if (body === undefined) return;
+			for (const problem of await deliver(store.settings.value, { title: name, body })) {
+				reportError("notify: a notification wasn't sent", problem, ctx);
+			}
+		};
+
+		self.onLive((live) =>
+			runtime.value.host.root(async (ctx) => {
+				let working = new Map<SelectionRowKey, string>();
+				/** The sessions that just stopped working, each with its own wait: one that works again ends it. */
+				const settling = new Map<SelectionRowKey, symbol>();
+				const settle = async (session: SelectionRowKey, name: string) => {
+					const wait = Symbol();
+					settling.set(session, wait);
+					await sleep(SETTLE_MS, ctx);
+					if (settling.get(session) !== wait) return;
+					settling.delete(session);
+					await announce(session, name, ctx);
+				};
+				const follow = (rows: readonly SelectionRow[]) => {
+					const before = working;
+					working = new Map(rows.map(({ row, name }) => [row, name]));
+					for (const session of working.keys()) settling.delete(session);
+					for (const [session, name] of before) {
+						if (working.has(session)) continue;
+						settle(session, name).catch((error: unknown) => {
+							if (ctx.abortSignal?.aborted !== true)
+								reportError("notify: a session wasn't followed", error, ctx);
+						});
+					}
+				};
+				const { list } = await ctx.get(SelectionList, {
+					screen: notifyPlugin.id("watcher"),
+					selection: WorkingSessions.name,
+					workspace: PI_WORKSPACE,
+				});
+				const watch = await list.watch(ctx);
+				follow(watch.value.rows);
+				watch.start(async (call) => {
+					if (call.kind === "value") follow(call.value.rows);
+				});
+				try {
+					await untilAborted(ctx);
+				} finally {
+					await watch.stop();
+				}
+			}, live),
+		);
+	});
+}
