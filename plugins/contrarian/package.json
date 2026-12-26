@@ -1,0 +1,39 @@
+{
+	"name": "pi-roam-contrarian",
+	"version": "0.0.0",
+	"description": "A Pi Roam plugin that lets your agent ask a strong model of another family to argue against a plan, a design or a conclusion.",
+	"keywords": [
+		"pi-roam-plugin",
+		"pi-roam",
+		"pi",
+		"subagent",
+		"contrarian"
+	],
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/diegopetrucci/pi-roam-plugins.git",
+		"directory": "plugins/contrarian"
+	},
+	"type": "module",
+	"exports": {
+		"./contract": "./contract.ts"
+	},
+	"files": [
+		"*",
+		"CHANGELOG.md",
+		"!test"
+	],
+	"publishConfig": {
+		"access": "public"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "1.11.0"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	}
+}

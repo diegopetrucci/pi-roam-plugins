@@ -1,0 +1,25 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { runRole } from "../../../shared/subagent/test/run-role.ts";
+
+it("hands a task to a subagent on the same model, which can change files, run commands and use MCP", async () => {
+	const { probes, answer, subagent, providers } = await runRole({
+		root: fileURLToPath(new URL("../", import.meta.url)),
+		tool: "developer__tools__implement",
+		runsOn: "here",
+		probes: {
+			write: 'tools.write({ path: "made.txt", content: "one" })',
+			edit: 'tools.edit({ path: "made.txt", edits: [{ oldText: "one", newText: "two" }] })',
+			bash: 'tools.bash({ command: "cat made.txt" })',
+			again: 'tools.developer__tools__implement({ task: "x" })',
+			addServer: "tools.pi__mcp__server__make({})",
+		},
+	});
+	assert.deepEqual(answer, { answer: "Checked.", model: "faux-1" });
+	assert.match(subagent.name, /^developer-/);
+	assert.deepEqual([subagent.model.provider, subagent.model.model], [providers.here, "faux-1"]);
+	assert.match(probes.bash!, /two/);
+	const refused = Object.keys(probes).filter((name) => probes[name]!.startsWith("REFUSED"));
+	assert.deepEqual(refused, ["again", "addServer"], JSON.stringify(probes));
+});

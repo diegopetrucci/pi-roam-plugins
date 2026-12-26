@@ -1,0 +1,35 @@
+# Developer
+
+A Pi Roam plugin that lets your agent hand one task to a subagent that implements and checks it.
+
+## Install
+
+```bash
+pi-roam plugin install npm:pi-roam-developer
+```
+
+You can also paste `npm:pi-roam-developer` into **Add plugin** on the Plugins page.
+
+**Using the Mac app?** It [can't install from npm yet](https://github.com/diegopetrucci/pi-roam-plugins/issues/4). Paste `git:github.com/diegopetrucci/pi-roam-plugins` into **Add plugin** instead. This installs the whole collection and follows `main`, so you may get changes before they are released.
+
+## Use
+
+Ask your agent, for example "have the developer add a `--json` flag, with tests". It can also decide to hand over a task by itself.
+
+The developer works in your session's folder, on your session's model. It implements only that task, runs the checks and reports what it changed. To use another model, name it in your request.
+
+## What the subagent can do
+
+It can read, write and edit files and run **any command**, without asking you. It also has code mode and the tools of every connected MCP server.
+
+It is told to stay in the working folder, to leave your uncommitted changes alone, and not to commit, push or publish unless the task says so. Nothing enforces that, so check what it did.
+
+## Good to know
+
+- The subagent sees none of your conversation, only what your agent puts in the task.
+- It works in the same folder as your agent, so both can edit the same files.
+- You can watch it work in the session's list of subagents, and stop it there. Changes it already made stay.
+- It needs Pi Roam's own subagents and code mode to be on.
+- To turn it off, open **Settings → Agent tools → Developer**.
+
+Adapted from my pi extension [`developer`](https://github.com/diegopetrucci/pi-extensions/tree/main/extensions/developer).

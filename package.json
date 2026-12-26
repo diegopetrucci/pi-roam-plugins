@@ -14,14 +14,16 @@
 	},
 	"type": "module",
 	"scripts": {
-		"ci": "npm run preflight:install-state && npm run format:check && npm run check:plugins && npm test",
+		"ci": "npm run preflight:install-state && npm run sync:shared:check && npm run format:check && npm run check:plugins && npm test",
 		"format": "biome check --write .",
 		"format:check": "biome check --error-on-warnings .",
 		"check:plugins": "node scripts/check-plugins.mjs",
 		"preflight:install-state": "node scripts/check-install-state.mjs",
+		"sync:shared": "node scripts/sync-shared.mjs",
+		"sync:shared:check": "node scripts/sync-shared.mjs --check",
 		"test": "npm run test:repo && npm run test:server && npm run test:page",
 		"test:repo": "node --test \"test/*.test.mjs\"",
-		"test:server": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"plugins/*/test/*.test.ts\"",
+		"test:server": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"plugins/*/test/*.test.ts\" \"shared/*/test/*.test.ts\"",
 		"test:page": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/page --test --test-timeout=120000 --test-force-exit \"plugins/*/test/*.test.tsx\"",
 		"prepare-release": "node scripts/prepare-release.mjs",
 		"release:contributors": "node scripts/check-release-contributors.mjs"
