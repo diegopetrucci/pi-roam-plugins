@@ -6,7 +6,7 @@ import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
 import { useThing } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { FIRST_SETTINGS, type SettingsChange, SettingsKind } from "../contract.ts";
+import { FIRST_SETTINGS, type Settings, type SettingsChange, SettingsKind } from "../contract.ts";
 import { SETTINGS_READ, SettingsPart } from "../settings-part.tsx";
 import notifyWeb from "../web.tsx";
 
@@ -24,10 +24,11 @@ function Page() {
 let page: PageStandIns;
 let changes: SettingsChange[];
 let problems: string[];
+let settings: ReturnType<typeof standInValue<Settings>>;
 beforeEach(async () => {
 	changes = [];
 	problems = [];
-	const settings = standInValue(FIRST_SETTINGS);
+	settings = standInValue<Settings>(FIRST_SETTINGS);
 	page = await pageStandIns(
 		{
 			tree: {
@@ -75,6 +76,9 @@ it("says how a test went, and offers none with everything off", async () => {
 	await page.screen.findByPlaceholderText(/ntfy/);
 	await page.user.click(button("Send a test"));
 	await page.screen.findByText("Sent.");
+	settings.set({ ...FIRST_SETTINGS, ntfy: "https://ntfy.sh/theirs" });
+	await waitFor(() => assert.ok(page.screen.queryByText("Sent.") === null, "someone else changed the settings"));
+	settings.set(FIRST_SETTINGS);
 	problems = ["ntfy answered 403"];
 	await page.user.click(button("Send a test"));
 	await page.screen.findByText("ntfy answered 403");

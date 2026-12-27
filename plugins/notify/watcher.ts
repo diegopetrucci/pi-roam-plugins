@@ -58,6 +58,11 @@ export function serveWatcher(host: FacetHost<PiRoamPrincipal>): void {
 
 		self.onLive((live) =>
 			runtime.value.host.root(async (ctx) => {
+				const sessions = await ctx.get(SelectionList, {
+					screen: notifyPlugin.id("watcher"),
+					selection: WorkingSessions.name,
+					workspace: PI_WORKSPACE,
+				});
 				let working = new Map<SelectionRowKey, string>();
 				/** The sessions that just stopped working, each with its own wait: one that works again ends it. */
 				const settling = new Map<SelectionRowKey, symbol>();
@@ -69,27 +74,30 @@ export function serveWatcher(host: FacetHost<PiRoamPrincipal>): void {
 					settling.delete(session);
 					await announce(session, name, ctx);
 				};
-				const follow = (rows: readonly SelectionRow[]) => {
+				const unlessEnding = (what: string) => (error: unknown) => {
+					if (ctx.abortSignal?.aborted !== true) reportError(what, error, ctx);
+				};
+				const follow = ({
+					rows,
+					moreAfter,
+				}: {
+					readonly rows: readonly SelectionRow[];
+					readonly moreAfter: boolean;
+				}) => {
 					const before = working;
 					working = new Map(rows.map(({ row, name }) => [row, name]));
 					for (const session of working.keys()) settling.delete(session);
+					// The list comes in pages, and a session on none of them would end unseen.
+					if (moreAfter) sessions.more(ctx).catch(unlessEnding("notify: not every session is followed"));
 					for (const [session, name] of before) {
 						if (working.has(session)) continue;
-						settle(session, name).catch((error: unknown) => {
-							if (ctx.abortSignal?.aborted !== true)
-								reportError("notify: a session wasn't followed", error, ctx);
-						});
+						settle(session, name).catch(unlessEnding("notify: a session wasn't followed"));
 					}
 				};
-				const { list } = await ctx.get(SelectionList, {
-					screen: notifyPlugin.id("watcher"),
-					selection: WorkingSessions.name,
-					workspace: PI_WORKSPACE,
-				});
-				const watch = await list.watch(ctx);
-				follow(watch.value.rows);
+				const watch = await sessions.list.watch(ctx);
+				follow(watch.value);
 				watch.start(async (call) => {
-					if (call.kind === "value") follow(call.value.rows);
+					if (call.kind === "value") follow(call.value);
 				});
 				try {
 					await untilAborted(ctx);
