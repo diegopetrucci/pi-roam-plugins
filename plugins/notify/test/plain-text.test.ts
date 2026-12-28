@@ -55,6 +55,9 @@ describe("an answer shows", () => {
 	shows("an address on its own", "Opened <https://example.com/pull/21>.", "Opened https://example.com/pull/21.");
 	shows("code when there is nothing else", "```sh\nnpm  run ci\n```", "npm run ci");
 	shows("no code that isn't closed", "Run:\n```\nrm -rf x", "Run:");
+	shows("no comment, whatever is in it", "<!-- `-->`\nVisible <!-- \\-->\nand <!--> shown", "` Visible and shown");
+	shows("a comment's marks in code", "a `` ` <!-- `` b <!-- ` --> c `d`, \\<!-- e", "a ` <!-- b c d, <!-- e");
+	shows("what follows a long comment", `<!--${"x".repeat(5_000)}--> <!--\nhidden\n--> visible`, "visible");
 	shows("nothing for nothing", " \n\n---\n", "");
 	shows("no controls", "a\x1b[31mb\x1b]52;c;ZXZpbA==\x07c\x9b1md\0e \u202Egnp\u2066 \ud83d.", "abcd e gnp .");
 });
@@ -76,7 +79,9 @@ it("is cut after a word, never inside a character", () => {
 it("takes little time for a text made to take long", () => {
 	for (const part of [
 		..."`*_[|\\\n>-&",
-		..."**a |*a |_a |``a`|[a](( |<a |<!--|- || |~~|\x1b]|\x9b|x\n".split(/(?<=[^|])\|/),
+		..."**a |*a |_a |``a`|[a](( |<a |<!--|- || |~~|\x1b]|\x9b|x\n|<!-- ` -->|<!-- --> `` |<!--\n".split(
+			/(?<=[^|])\|/,
+		),
 	]) {
 		const started = performance.now();
 		plainExcerpt(part.repeat(200_000), MAX);

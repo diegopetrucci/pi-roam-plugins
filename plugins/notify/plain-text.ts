@@ -45,16 +45,49 @@ function truncate(text: string, max: number): string {
 /** `text` on one line of at most `max` UTF-16 units, cut after a word, without anything a notification can't show. */
 export const oneLine = (text: string, max: number): string => truncate(spaced(stripControls(text)), max);
 
-const CODE_SPAN = /(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g;
-const ESCAPED = /\\([!-/:-@[-`{-~])/g;
-const COMMENT = /<!--[\s\S]*?--!?>/g;
-const COMMENT_END = /--!?>/;
 const TAG =
 	/<\/?(?:a|b|br|code|details|div|em|hr|i|img|kbd|li|ol|p|pre|span|strong|sub|summary|sup|u|ul)(?:\s[^<>]*)?\/?>/gi;
 
-/** Whether an HTML comment starts on `line` and doesn't end there. */
-const opensComment = (line: string): boolean =>
-	line.includes("<!--") && line.replace(CODE_SPAN, "").replace(ESCAPED, "").replace(COMMENT, "").includes("<!--");
+/**
+ * `line` without its HTML comments, also one that started on an earlier line or goes on after this one. Outside a
+ * comment, a `<!--` in code or after a backslash is text; inside one, only its end counts. It reads the line once.
+ */
+function removeComments(line: string, startsInComment: boolean): { text: string; inComment: boolean } {
+	let inComment = startsInComment;
+	if (!inComment && !line.includes("<!--")) return { text: line, inComment };
+	const lastTicks = new Map<number, number>();
+	for (const { 0: ticks, index } of line.matchAll(/`+/g)) lastTicks.set(ticks.length, index);
+	const commentEnd = /--!?>/g;
+	const mark = /<!--|\\[!-~]|`+/g;
+	let text = "";
+	let position = 0;
+	while (true) {
+		if (inComment) {
+			if (commentEnd.exec(line) === null) return { text, inComment };
+			inComment = false;
+			position = mark.lastIndex = commentEnd.lastIndex;
+		}
+		const found = mark.exec(line);
+		if (found === null) return { text: text + line.slice(position), inComment };
+		if (found[0] === "<!--") {
+			text += line.slice(position, found.index);
+			inComment = true;
+			// `<!-->` is a whole comment: its end may share the dashes.
+			commentEnd.lastIndex = found.index + 2;
+		} else if (found[0].startsWith("`")) {
+			const ticks = found[0].length;
+			if ((lastTicks.get(ticks) ?? -1) <= found.index) continue;
+			// Code goes on to the next run of as many backticks, and there is one.
+			while (true) {
+				const next = /`+/g;
+				next.lastIndex = mark.lastIndex;
+				const run = next.exec(line)!;
+				mark.lastIndex = next.lastIndex;
+				if (run[0].length === ticks) break;
+			}
+		}
+	}
+}
 
 /** `markdown`, of one line, without its marks: a link keeps its text, code everything in it. */
 function plainInline(markdown: string): string {
@@ -62,10 +95,10 @@ function plainInline(markdown: string): string {
 	const kept: string[] = [];
 	const keep = (text: string) => `\0${kept.push(text) - 1}\0`;
 	return markdown
-		.replace(CODE_SPAN, (_all, _ticks, code: string) => keep(code.trim()))
-		.replace(ESCAPED, (_all, character: string) => keep(character))
-		.replace(COMMENT, "")
-		.replace(/<!--.*/, "")
+		.replace(
+			/\\([!-/:-@[-`{-~])|(?<!`)(`+)(?!`)(.+?)(?<!`)\2(?!`)/g,
+			(_all, character: string | undefined, _ticks, code: string) => keep(character ?? code.trim()),
+		)
 		.replace(/<((?:https?:\/\/|mailto:)[^\s<>]+)>/g, (_all, address: string) => keep(address))
 		.replace(TAG, " ")
 		.replace(/\[\^[^[\]]*\]/g, "")
@@ -109,28 +142,21 @@ export function plainExcerpt(markdown: string, max: number): string {
 	let fence: string | undefined;
 	let inComment = false;
 	for (const raw of stripControls(markdown).split("\n")) {
-		let whole = raw;
-		if (inComment) {
-			const end = COMMENT_END.exec(raw);
-			if (end === null) continue;
-			whole = raw.slice(end.index + end[0].length);
-			inComment = false;
-		}
-		// Indentation and a quote's marks.
-		whole = whole.replace(/^[\s>]+/, "");
-		const read = cutAtCharacter(whole, LINE_MAX);
-		const line = read.trimEnd();
-		const marker = /^(?:`{3,}|~{3,})/.exec(line)?.[0];
+		// Without its indentation and a quote's marks.
+		const line = raw.replace(/^[\s>]+/, "").trimEnd();
+		if (line === "") continue;
+		const marker = inComment ? undefined : /^(?:`{3,}|~{3,})/.exec(line)?.[0];
 		if (fence !== undefined) {
 			if (marker?.startsWith(fence) && marker === line) fence = undefined;
 			else if (code.length <= max) code += ` ${line}`;
 		} else if (marker !== undefined && !line.slice(marker.length).includes("`")) {
 			fence = marker;
 		} else {
-			const text = spaced(plainLine(line));
+			const visible = removeComments(line, inComment);
+			inComment = visible.inComment;
+			const text = spaced(plainLine(cutAtCharacter(visible.text.trim(), LINE_MAX)));
 			if (text !== "") prose += `${prose && " "}${text}`;
 			if (prose.length > max) break;
-			inComment = opensComment(line) && !COMMENT_END.test(whole.slice(read.length));
 		}
 	}
 	return truncate(prose || spaced(code), max);
