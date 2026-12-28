@@ -58,6 +58,17 @@ it("saves the address on Save, a switch at once", async () => {
 	assert.equal(field.value, "https://ntfy.example/x");
 });
 
+it("shows a whole address on a phone", async () => {
+	await page.setViewport({ width: 390, height: 844, phone: true });
+	page.render(<Page {...settings} />);
+	const field = await page.screen.findByLabelText<HTMLInputElement>(/ntfy topic/);
+	const address = "https://ntfy.sh/pi-example-0123456789abcdef";
+	await page.user.type(field, address);
+	assert.ok(field.scrollWidth <= field.clientWidth, `${field.scrollWidth} px of text in ${field.clientWidth} px`);
+	await page.user.click(button("Save"));
+	await waitFor(() => assert.deepEqual(changes(), [{ ntfy: address }]));
+});
+
 it("says how a test went, until the settings change", async () => {
 	const ntfy = await startNtfy();
 	await changeSettings(settings, { desktop: false, ntfy });
