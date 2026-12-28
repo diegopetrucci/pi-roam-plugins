@@ -49,9 +49,11 @@ export function serveWatcher(host: FacetHost<PiRoamPrincipal>): void {
 			const facts = (await things.factsOf({ rows: [session] }, ctx))[0];
 			if (facts === undefined || facts.attention === "working" || facts.summary === null) return;
 			// The rows are sessions: the summary is theirs.
-			const body = bodyOf(facts.summary as SessionSummary);
+			const summary = facts.summary as SessionSummary;
+			const body = bodyOf(summary);
 			if (body === undefined) return;
-			for (const problem of await deliver(store.settings.value, { title: name, body })) {
+			const note = { id: session, title: name, body, failed: summary.run === "failed" };
+			for (const problem of await deliver(store.settings.value, note, runtime.value.cacheDir)) {
 				reportError("notify: a notification wasn't sent", problem, ctx);
 			}
 		};
