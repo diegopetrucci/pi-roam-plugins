@@ -2,6 +2,10 @@
 
 Notable user-facing changes to this package are listed here, newest first.
 
+## [0.2.1] - 2026-12-28
+
+- No changes to the plugins. [`code-reviewer`](./plugins/code-reviewer), [`contrarian`](./plugins/contrarian), [`developer`](./plugins/developer), [`notify`](./plugins/notify) and [`oracle`](./plugins/oracle) 0.1.1 are published by the release workflow, so npm shows their provenance.
+
 ## [0.2.0] - 2026-12-28
 
 - New: [`oracle`](./plugins/oracle) 0.1.0 asks a strong model of another family for a second opinion.
