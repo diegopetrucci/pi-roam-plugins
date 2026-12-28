@@ -34,9 +34,10 @@ Desktop notifications are on once the plugin is installed. To change how you are
 
 ### On macOS
 
-- Notifications come from **Pi**, a small app the plugin makes in Pi's cache folder with macOS's own tools. The first one makes macOS ask whether Pi may send notifications: choose **Allow**.
-- Until you do, or if you don't, they come from **Script Editor**, with its icon. To change that later, turn on **Pi** in **System Settings → Notifications**. macOS also takes it as a no when the Mac restarts before you answered.
-- A session's new notification replaces its last one.
-- A click on one brings the Pi Roam app forward, if you have it. It can't open the session.
+- Notifications come from **Pi**, a small app the plugin makes on your Mac with macOS's own tools, as macOS shows the icon of the app that sends them. Nothing is downloaded. The app is in the `notify` folder of Pi's cache folder (`pi-roam paths` says where).
+- The first notification makes macOS ask whether Pi may send notifications: choose **Allow**. A small process waits for your answer, also when Pi stops: macOS takes it as a no when that process ends, as in a restart.
+- Without your permission, notifications come from **Script Editor**, with its icon, if you allow those. Turn on **Pi** or **Script Editor** in **System Settings → Notifications**.
+- Those from Pi: a session's new one replaces its last, and a click brings the Pi Roam app forward, if you have it. It can't open the session.
+- To remove the app, remove the plugin, then delete that `notify` folder.
 
 Adapted from my pi extension [`notify`](https://github.com/diegopetrucci/pi-extensions/tree/main/extensions/notify). Its terminal notifications and bell are left out, as Pi Roam doesn't run in a terminal.

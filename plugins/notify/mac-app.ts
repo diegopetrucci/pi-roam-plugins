@@ -40,8 +40,8 @@ const BADGES = {
 	failed: badge("#ff3b30", "M12 6.5v6.5M12 17v.01"),
 };
 
-// JavaScript for Automation. With a note in PI_NOTIFY it shows it, and writes `sent`, `denied`, `asking` or `failed: `
-// and why. Without one it was opened by a click on a notification, and brings the Pi Roam app forward.
+// JavaScript for Automation. With a note in PI_NOTIFY it shows it, and writes a line: `sent`, or why it isn't shown:
+// `denied`, `asking` or `failed: ` and why. A line `handed over` comes first once macOS may have the note. Without one it was opened by a click on a notification, and brings the Pi Roam app forward.
 // A completion handler runs on another thread, where the script may not touch what it is given: `answerOf` hands that
 // to the main thread.
 const SCRIPT = String.raw`
@@ -70,8 +70,12 @@ function show(note) {
 	if (status === 1) return say("denied");
 	if (status === 0) {
 		say("asking");
-		const asking = $.NSRunningApplication.runningApplicationsWithBundleIdentifier($.NSBundle.mainBundle.bundleIdentifier);
-		if (Number(asking.count) > 1) return;
+		// One of those running asks: the one with the lowest process id, so that one always does.
+		const running = $.NSRunningApplication.runningApplicationsWithBundleIdentifier($.NSBundle.mainBundle.bundleIdentifier);
+		const me = Number($.NSProcessInfo.processInfo.processIdentifier);
+		for (let i = 0; i < Number(running.count); i++) {
+			if (Number(running.objectAtIndex(i).processIdentifier) < me) return;
+		}
 		// macOS takes the question back, as a no, when the app that asks ends: it stays until there is an answer.
 		answerOf(Infinity, (done) => center.requestAuthorizationWithOptionsCompletionHandler($.UNAuthorizationOptionAlert, done));
 		return;
@@ -83,9 +87,9 @@ function show(note) {
 	const attachment = $.UNNotificationAttachment.attachmentWithIdentifierURLOptionsError("", picture, $(), $());
 	if (!attachment.isNil()) content.attachments = $([attachment]);
 	const request = $.UNNotificationRequest.requestWithIdentifierContentTrigger(note.id, content, $());
+	say("handed over");
 	const error = answerOf(3000, (done) => center.addNotificationRequestWithCompletionHandler(request, done))[0];
-	if (error !== undefined && !error.isNil()) throw new Error(error.localizedDescription.js);
-	say("sent");
+	say(error === undefined || error.isNil() ? "sent" : "failed: " + error.localizedDescription.js);
 }
 
 function run() {
@@ -97,8 +101,8 @@ function run() {
 	}
 	try {
 		show(JSON.parse(note.js));
-	} catch (error) {
-		say("failed: " + error.message);
+	} catch {
+		// Ends without an answer. An error left uncaught opens a window.
 	}
 }
 `;
@@ -127,8 +131,11 @@ const VERSION = createHash("sha256")
 const execute = promisify(execFile);
 const tool = (program: string, ...args: string[]) => execute(program, args, { timeout: LIMIT_MS });
 
+type Register = (app: string) => Promise<unknown>;
+const register: Register = (app) => tool("osascript", "-l", "JavaScript", "-e", REGISTER, app);
+
 /** Makes the app in `folder`, unless this version is there; answers its path. */
-async function make(folder: string): Promise<string> {
+async function make(folder: string, register: Register): Promise<string> {
 	const app = join(folder, "Pi.app");
 	const stamp = join(folder, "version");
 	const made = (await readFile(stamp, "utf8").catch(() => "")) === VERSION;
@@ -155,7 +162,7 @@ async function make(folder: string): Promise<string> {
 		await rm(stamp, { force: true });
 		await rm(app, { recursive: true, force: true });
 		await rename(fresh, app);
-		await tool("osascript", "-l", "JavaScript", "-e", REGISTER, app);
+		await register(app);
 		await writeFile(stamp, VERSION);
 		return app;
 	} finally {
@@ -166,55 +173,54 @@ async function make(folder: string): Promise<string> {
 const making = new Map<string, Promise<string>>();
 
 /** Makes the app in `folder` once, however many notifications ask for it; a failed try is made again. */
-export function macApp(folder: string): Promise<string> {
+export function macApp(folder: string, registerIt = register): Promise<string> {
 	let app = making.get(folder);
 	if (app === undefined) {
-		app = make(folder).finally(() => making.delete(folder));
+		app = make(folder, registerIt).finally(() => making.delete(folder));
 		making.set(folder, app);
 	}
 	return app;
 }
 
-/** The first line `app` writes for `note`. The app is left running: it may be waiting for a person's permission. */
-function answer(app: string, note: Note): Promise<string> {
+/**
+ * Has `app` show `note`; answers whether it did. It throws when macOS may have the note and didn't say: sending it
+ * another way could show it twice. The app is left running: it may be waiting for a person's permission.
+ */
+export function showWith(app: string, note: Note): Promise<boolean> {
 	return new Promise((resolve, reject) => {
-		const text = JSON.stringify({
-			id: note.id,
-			title: note.title,
-			body: note.body,
-			badge: note.failed ? "failed" : "ready",
-		});
+		const { id, title, body, failed } = note;
 		const child = spawn(join(app, "Contents", "MacOS", "applet"), [], {
-			// Not ended with Pi: ending it answers the question for the person.
+			// Not ended with Pi: ending it answers macOS's question with a no.
 			detached: true,
-			env: { ...process.env, PI_NOTIFY: text },
+			env: { ...process.env, PI_NOTIFY: JSON.stringify({ id, title, body, badge: failed ? "failed" : "ready" }) },
 			stdio: ["ignore", "pipe", "ignore"],
 		});
+		let said = "";
+		const unanswered = () => {
+			clearTimeout(timer);
+			if (said.includes("handed over\n")) reject(new Error("macOS didn't say whether it showed the notification"));
+			else resolve(false);
+		};
 		const timer = setTimeout(() => {
 			child.kill();
-			reject(new Error("the notification app didn't answer"));
+			unanswered();
 		}, LIMIT_MS);
-		let said = "";
 		child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
 			said += chunk;
-			if (!said.includes("\n")) return;
+			const line = /^(sent|denied|asking|failed: .*)\n/m.exec(said)?.[1];
+			if (line === undefined) return;
 			clearTimeout(timer);
 			child.unref();
 			child.stdout.destroy();
-			resolve(said.slice(0, said.indexOf("\n")));
+			resolve(line === "sent");
 		});
-		child.on("error", (error) => {
-			clearTimeout(timer);
-			reject(error);
-		});
-		child.on("close", () => {
-			clearTimeout(timer);
-			reject(new Error("the notification app ended without an answer"));
-		});
+		child.on("error", unanswered);
+		child.on("close", unanswered);
 	});
 }
 
-/** Shows `note` through the app kept in `folder`; answers whether it was shown. The first time, macOS asks the person. */
+/** Shows `note` through the app kept in `folder`; answers whether it did. The first time, macOS asks the person. */
 export async function showOnMac(folder: string, note: Note): Promise<boolean> {
-	return (await answer(await macApp(folder), note)) === "sent";
+	const app = await macApp(folder).catch(() => undefined);
+	return app !== undefined && (await showWith(app, note));
 }

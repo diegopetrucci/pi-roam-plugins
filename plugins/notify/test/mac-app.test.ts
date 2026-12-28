@@ -1,21 +1,24 @@
-// The app that shows notifications on macOS, really made with the system's tools. It isn't run: macOS would ask whoever
-// sits at this Mac for permission.
+// The app that shows notifications on macOS. It is really made, with the system's tools, but neither registered nor run:
+// macOS would ask whoever sits at this Mac for permission. What it may answer comes from a stand-in.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { it } from "node:test";
-import { macApp } from "../mac-app.ts";
+import { describe, it, type TestContext } from "node:test";
+import { macApp, showWith } from "../mac-app.ts";
 
 const skip = process.platform !== "darwin" && "macOS only";
 
 it("is made once, with its own name and icon, and again when its files are gone", { skip }, async (t) => {
 	const folder = await mkdtemp(join(tmpdir(), "notify-app-"));
 	t.after(() => rm(folder, { recursive: true, force: true }));
-	const [app, same] = await Promise.all([macApp(folder), macApp(folder)]);
+	const registered: string[] = [];
+	const make = () => macApp(folder, async (path) => registered.push(path));
+	const [app, same] = await Promise.all([make(), make()]);
 	assert.equal(app, same);
+	assert.deepEqual(registered, [app]);
 	const read = (key: string) =>
 		execFileSync("plutil", ["-extract", key, "raw", join(app, "Contents", "Info.plist")], {
 			encoding: "utf8",
@@ -29,9 +32,53 @@ it("is made once, with its own name and icon, and again when its files are gone"
 
 	const mark = join(app, "mark");
 	await writeFile(mark, "");
-	await macApp(folder);
+	await make();
 	assert.ok(existsSync(mark), "it was there: not made again");
 	await rm(app, { recursive: true });
-	await macApp(folder);
+	await make();
 	assert.ok(existsSync(join(app, "Contents", "MacOS", "applet")));
+});
+
+describe("the app's answer", { skip: process.platform === "win32" }, () => {
+	const note = { id: "1", title: `it's "$(x)"`, body: "Ready for input", failed: false };
+	const standIn = async (t: TestContext, script: string) => {
+		const app = await mkdtemp(join(tmpdir(), "notify-app-"));
+		t.after(() => rm(app, { recursive: true, force: true }));
+		await mkdir(join(app, "Contents", "MacOS"), { recursive: true });
+		await writeFile(join(app, "Contents", "MacOS", "applet"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+		return app;
+	};
+
+	it("is shown once macOS says so, the note unchanged", async (t) => {
+		const app = await standIn(t, `printf %s "$PI_NOTIFY" > "\${0%/*}/note"; echo "handed over"; echo sent`);
+		assert.equal(await showWith(app, note), true);
+		const got = JSON.parse(await readFile(join(app, "Contents", "MacOS", "note"), "utf8"));
+		assert.deepEqual(got, { id: "1", title: note.title, body: note.body, badge: "ready" });
+	});
+
+	for (const [what, script] of [
+		["there is no permission", "echo denied"],
+		["macOS refuses it", `echo "handed over"; echo "failed: no"`],
+		["the app breaks before macOS has it", "exit 1"],
+	] as const) {
+		it(`is that it isn't shown when ${what}`, async (t) => {
+			assert.equal(await showWith(await standIn(t, script), note), false);
+		});
+	}
+
+	it("is that it isn't shown while the app waits for permission, and the app keeps waiting", async (t) => {
+		const app = await standIn(t, `echo $$ > "\${0%/*}/pid"; echo asking; exec sleep 60`);
+		assert.equal(await showWith(app, note), false);
+		const pid = Number(await readFile(join(app, "Contents", "MacOS", "pid"), "utf8"));
+		process.kill(pid, 0);
+		process.kill(pid);
+	});
+
+	it("is an error when macOS may have it: another way could show it twice", async (t) => {
+		await assert.rejects(showWith(await standIn(t, `echo "handed over"; exit 1`), note), /didn't say/);
+	});
+
+	it("is that it isn't shown when there is no app", async () => {
+		assert.equal(await showWith("/nowhere", note), false);
+	});
 });

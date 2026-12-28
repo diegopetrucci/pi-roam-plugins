@@ -104,7 +104,7 @@ function run([program, ...args]: Command): Promise<void> {
 /** Shows `note` on this machine. `cacheDir` is Pi's: macOS's notification app is made there. */
 async function showOnDesktop(system: System, note: Note, cacheDir: string): Promise<void> {
 	// Not shown: the app couldn't be made, or the person hasn't allowed its notifications. Script Editor's may be.
-	if (system === "macos" && (await showOnMac(join(cacheDir, "notify"), note).catch(() => false))) return;
+	if (system === "macos" && (await showOnMac(join(cacheDir, "notify"), note))) return;
 	await run(desktopCommand(system, note));
 }
 
