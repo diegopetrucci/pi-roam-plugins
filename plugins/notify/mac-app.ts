@@ -186,7 +186,7 @@ export function macApp(folder: string, registerIt = register): Promise<string> {
  * Has `app` show `note`; answers whether it did. It throws when macOS may have the note and didn't say: sending it
  * another way could show it twice. The app is left running: it may be waiting for a person's permission.
  */
-export function showWith(app: string, note: Note): Promise<boolean> {
+export function showWith(app: string, note: Note, limitMs = LIMIT_MS): Promise<boolean> {
 	return new Promise((resolve, reject) => {
 		const { id, title, body, failed } = note;
 		const child = spawn(join(app, "Contents", "MacOS", "applet"), [], {
@@ -196,15 +196,12 @@ export function showWith(app: string, note: Note): Promise<boolean> {
 			stdio: ["ignore", "pipe", "ignore"],
 		});
 		let said = "";
-		const unanswered = () => {
-			clearTimeout(timer);
-			if (said.includes("handed over\n")) reject(new Error("macOS didn't say whether it showed the notification"));
-			else resolve(false);
-		};
+		const unknown = () => reject(new Error("macOS didn't say whether it showed the notification"));
 		const timer = setTimeout(() => {
+			// It may still write, or hand the note over before it ends.
 			child.kill();
-			unanswered();
-		}, LIMIT_MS);
+			unknown();
+		}, limitMs);
 		child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
 			said += chunk;
 			const line = /^(sent|denied|asking|failed: .*)\n/m.exec(said)?.[1];
@@ -214,8 +211,16 @@ export function showWith(app: string, note: Note): Promise<boolean> {
 			child.stdout.destroy();
 			resolve(line === "sent");
 		});
-		child.on("error", unanswered);
-		child.on("close", unanswered);
+		child.on("error", () => {
+			clearTimeout(timer);
+			resolve(false);
+		});
+		// It has ended, and all it wrote is read.
+		child.on("close", () => {
+			clearTimeout(timer);
+			if (said.includes("handed over\n")) unknown();
+			else resolve(false);
+		});
 	});
 }
 
