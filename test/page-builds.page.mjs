@@ -1,29 +1,26 @@
-// Builds each plugin's page code as Pi Roam does and loads it on a stand-in page. The plugins' own page tests import the
-// source directly, so they miss what only the build refuses, such as an import that Pi Roam doesn't provide.
+// Opens the app in a browser with every plugin installed, their page code built as Pi Roam builds it. The plugins' own
+// page tests bundle the source themselves, so they miss what only that build refuses, such as an import that Pi Roam
+// doesn't provide. One plugin whose page code doesn't build keeps every plugin of this repository from loading.
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { builtInPlugin, ids } from "@earendil-works/pi-roam/v1/testing";
-import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { DESKTOP, openPage, owner } from "@earendil-works/pi-roam/v1/testing";
 
-const plugins = fileURLToPath(new URL("../plugins/", import.meta.url));
+const root = fileURLToPath(new URL("../plugins/", import.meta.url));
+const plugins = readdirSync(root)
+  .map((name) => path.join(root, name))
+  .filter((folder) => existsSync(path.join(folder, "web.tsx")));
 
-for (const name of readdirSync(plugins)) {
-  if (!existsSync(path.join(plugins, name, "web.tsx"))) continue;
-  test(`plugins/${name} has page code that Pi Roam can build and load`, async () => {
-    // `builtIns` takes folders under Pi Roam's own plugins: this one is given by its path from there.
-    const folder = path.relative(builtInPlugin("."), path.join(plugins, name));
-    const page = await pageStandIns(
-      {
-        tree: { workspace: ids.workspace("pi"), kind: ids.kind("pi.things.pi"), name: "Root" },
-        builtIns: ["things", "transcript", "mentions", "preferences", folder],
-      },
-      context,
-    );
-    assert.deepEqual(page.errors, []);
-    await page.close(context);
-  });
-}
+test("every plugin has page code that Pi Roam can build and load", async (t) => {
+  assert.notEqual(plugins.length, 0);
+  const page = await openPage({ plugins, as: owner, viewport: DESKTOP }, context);
+  t.after(() => page.close(context));
+  await page.open("/");
+  // The app is drawn once the plugins' page code has loaded, or failed to.
+  await page.browser.wait(`document.body.innerText.includes(${JSON.stringify(page.as.name)})`);
+  assert.deepEqual(page.browser.errors, []);
+  assert.deepEqual(page.server.errors, []);
+});
