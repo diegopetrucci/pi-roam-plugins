@@ -3,8 +3,8 @@ import {
 	CompactionEntry,
 	type Ctx,
 	type PiRoamPrincipal,
+	type Reference,
 	sessionOf,
-	until,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -36,33 +36,47 @@ export function answerIn(entries: readonly Entry[], answeredAt: number): string 
 	return undefined;
 }
 
-async function infoOf(workspace: WorkspaceId, root: Ctx<PiRoamPrincipal>) {
-	return until((await root.get(Workspace, { workspace })).info, () => true, root);
-}
+type Info = Awaited<ReturnType<Reference<typeof Workspace>["info"]["watch"]>>["value"];
 
-/** Whether `session` or a place it is in is Private now. */
-async function isPrivate(session: WorkspaceId, root: Ctx<PiRoamPrincipal>): Promise<boolean> {
+/**
+ * Follows `session` and every place it is in until `root` ends; answers whether none of them is Private at the moment of
+ * the call. A place that went, or a move, counts as Private.
+ */
+export async function followPublic(session: WorkspaceId, root: Ctx<PiRoamPrincipal>): Promise<() => boolean> {
+	const path: { info: Info | undefined }[] = [];
 	for (let at: WorkspaceId | null = session; at !== null; ) {
-		const info: Awaited<ReturnType<typeof infoOf>> = await infoOf(at, root);
-		// The server is present everywhere: only there it is told.
-		if (!info.present || info.private) return true;
-		at = info.parent;
+		const watch = await (await root.get(Workspace, { workspace: at })).info.watch(root);
+		const place: { info: Info | undefined } = { info: watch.value };
+		watch.start(async (call) => {
+			if (call.kind === "value") place.info = call.value;
+		});
+		void watch.closed.then(() => {
+			place.info = undefined;
+		});
+		path.push(place);
+		at = place.info?.parent ?? null;
 	}
-	return false;
+	// The server is present everywhere: only there it is told what is Private.
+	return () =>
+		path.every(
+			({ info }, at) => info?.present && !info.private && info.parent === (path[at + 1]?.info?.workspace ?? null),
+		);
 }
 
 /**
- * What `session` answered in the run that ended as `summary` says, as plain text; none: no words, or it is Private.
- * Whether it is Private is read last, so that a change while the answer was read counts.
+ * What `session` answered in the run that ended as `summary` says, as plain text, asked for as it is sent, while `root`
+ * lasts: none once the session, or a place it is in, is Private. `undefined`: it answered no words.
  */
 export async function lastAnswer(
 	session: WorkspaceId,
 	{ main, answeredAt }: SessionSummary,
 	root: Ctx<PiRoamPrincipal>,
-): Promise<string | undefined> {
+): Promise<(() => string | undefined) | undefined> {
 	const conversation = await root.get(AgentConversation, { session: sessionOf(session), conversation: main });
 	// Cast: the items are Durable's entries, `unknown` on the wire.
 	const { items } = await conversation.entries!({ limit: NEWEST }, root);
 	const answer = plainExcerpt(answerIn(items as Entry[], answeredAt) ?? "", BODY_MAX);
-	return answer === "" || (await isPrivate(session, root)) ? undefined : answer;
+	if (answer === "") return undefined;
+	const isPublic = await followPublic(session, root);
+	return () => (isPublic() ? answer : undefined);
 }

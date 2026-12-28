@@ -18,7 +18,7 @@ export default defineFacet((host) => {
 				test: async () =>
 					deliver(
 						store.settings.value,
-						{ id: "test", title: "Pi", body: "This is a test.", failed: false },
+						() => ({ id: "test", title: "Pi", body: "This is a test.", failed: false }),
 						runtime.value.cacheDir,
 					),
 			};

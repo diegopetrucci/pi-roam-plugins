@@ -1,7 +1,7 @@
-// Which text of a conversation is the answer of the run that just ended.
+// Which text of a conversation is the answer of the run that just ended, and whether its session is Private.
 import assert from "node:assert/strict";
-import { it } from "node:test";
-import { answerIn as answerSince } from "../answer.ts";
+import { describe, it } from "node:test";
+import { answerIn as answerSince, followPublic } from "../answer.ts";
 
 type Entries = Parameters<typeof answerSince>[0];
 
@@ -73,4 +73,84 @@ it("is never a newer run's", () => {
 	);
 	assert.equal(answerSince(both, 1), undefined);
 	assert.equal(answerSince(both, 3), "Second.");
+});
+
+describe("whether a session is Private", () => {
+	type Info = { workspace: string; parent: string | null; present: true; private: boolean };
+
+	/** A session in a project in Pi, on stand-ins: `hold` keeps back the project until its answer is called. */
+	function places() {
+		const line = (workspace: string, parent: string | null): Info => ({
+			workspace,
+			parent,
+			present: true,
+			private: false,
+		});
+		const infos = new Map(
+			[line("session", "project"), line("project", "pi"), line("pi", null)].map((i) => [i.workspace, i]),
+		);
+		const tell = new Map<string, (call: { kind: "value"; value: Info }) => void>();
+		const gone = new Map<string, () => void>();
+		let held = Promise.resolve();
+		const root = {
+			get: async (_kind: unknown, { workspace }: { workspace: string }) => {
+				if (workspace === "project") await held;
+				const watch = async () => ({
+					value: infos.get(workspace),
+					start: (told: (call: { kind: "value"; value: Info }) => void) => tell.set(workspace, told),
+					closed: new Promise<void>((resolve) => gone.set(workspace, resolve)),
+				});
+				return { info: { watch } };
+			},
+		};
+		return {
+			follow: () => followPublic("session" as never, root as never),
+			change: (workspace: string, change: Partial<Info>) => {
+				infos.set(workspace, { ...infos.get(workspace)!, ...change });
+				tell.get(workspace)?.({ kind: "value", value: infos.get(workspace)! });
+			},
+			hold: () => {
+				const { promise, resolve } = Promise.withResolvers<void>();
+				held = promise;
+				return resolve;
+			},
+			end: async (workspace: string) => gone.get(workspace)!(),
+		};
+	}
+
+	it("is asked of every place it is in", async () => {
+		assert.equal((await places().follow())(), true);
+		for (const workspace of ["session", "project", "pi"]) {
+			const { follow, change } = places();
+			change(workspace, { private: true });
+			assert.equal((await follow())(), false, workspace);
+		}
+	});
+
+	for (const [what, change] of [
+		["made Private", { private: true }],
+		["moved", { parent: "elsewhere" }],
+	] as const) {
+		it(`counts the session ${what} while the places above it are still looked up`, async () => {
+			const at = places();
+			const goOn = at.hold();
+			const following = at.follow();
+			await new Promise(setImmediate);
+			at.change("session", change);
+			goOn();
+			assert.equal((await following)(), false);
+		});
+	}
+
+	it("counts what changes until the moment it is asked", async () => {
+		const at = places();
+		const isPublic = await at.follow();
+		assert.equal(isPublic(), true);
+		at.change("project", { private: true });
+		assert.equal(isPublic(), false);
+		at.change("project", { private: false });
+		assert.equal(isPublic(), true);
+		await at.end("project");
+		assert.equal(isPublic(), false, "it went");
+	});
 });

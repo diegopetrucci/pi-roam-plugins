@@ -52,7 +52,7 @@ describe("the app's answer", { skip: process.platform === "win32" }, () => {
 
 	it("is shown once macOS says so, the note unchanged", async (t) => {
 		const app = await standIn(t, `printf %s "$PI_NOTIFY" > "\${0%/*}/note"; echo "handed over"; echo sent`);
-		assert.equal(await showWith(app, note), true);
+		assert.equal(await showWith(app, () => note), true);
 		const got = JSON.parse(await readFile(join(app, "Contents", "MacOS", "note"), "utf8"));
 		assert.deepEqual(got, { id: "1", title: note.title, body: note.body, badge: "ready" });
 	});
@@ -63,32 +63,38 @@ describe("the app's answer", { skip: process.platform === "win32" }, () => {
 		["the app breaks before macOS has it", "exit 1"],
 	] as const) {
 		it(`is that it isn't shown when ${what}`, async (t) => {
-			assert.equal(await showWith(await standIn(t, script), note), false);
+			assert.equal(await showWith(await standIn(t, script), () => note), false);
 		});
 	}
 
 	it("is that it isn't shown while the app waits for permission, and the app keeps waiting", async (t) => {
 		const app = await standIn(t, `echo $$ > "\${0%/*}/pid"; echo asking; exec sleep 60`);
-		assert.equal(await showWith(app, note), false);
+		assert.equal(await showWith(app, () => note), false);
 		const pid = Number(await readFile(join(app, "Contents", "MacOS", "pid"), "utf8"));
 		process.kill(pid, 0);
 		process.kill(pid);
 	});
 
 	it("is an error when macOS may have it: another way could show it twice", async (t) => {
-		await assert.rejects(showWith(await standIn(t, `echo "handed over"; exit 1`), note), /didn't confirm/);
+		await assert.rejects(
+			showWith(await standIn(t, `echo "handed over"; exit 1`), () => note),
+			/didn't confirm/,
+		);
 	});
 
 	it("is an error when it takes too long, whatever it wrote: it may go on", async (t) => {
 		for (const script of [`sleep 1; echo "handed over"`, "exec sleep 1"]) {
-			await assert.rejects(showWith(await standIn(t, script), note, 300), /didn't confirm/);
+			await assert.rejects(
+				showWith(await standIn(t, script), () => note, 300),
+				/didn't confirm/,
+			);
 		}
 	});
 
 	it("is that it isn't shown while one that took too long still runs: no other is started", async (t) => {
 		const app = await standIn(t, `echo $$ >> "\${0%/*}/pids"; exec sleep 60`);
 		// At once: only the first is started, and the others wait for it.
-		const [slow, ...others] = await Promise.allSettled([1, 2, 3].map(() => showWith(app, note, 500)));
+		const [slow, ...others] = await Promise.allSettled([1, 2, 3].map(() => showWith(app, () => note, 500)));
 		assert.equal(slow?.status, "rejected");
 		assert.deepEqual(
 			others,
@@ -97,19 +103,37 @@ describe("the app's answer", { skip: process.platform === "win32" }, () => {
 		const pids = async () => (await readFile(join(app, "Contents", "MacOS", "pids"), "utf8")).trim().split("\n");
 		const [first] = await pids();
 		try {
-			for (let n = 0; n < 5; n++) assert.equal(await showWith(app, note, 500), false);
+			for (let n = 0; n < 5; n++) assert.equal(await showWith(app, () => note, 500), false);
 			assert.deepEqual(await pids(), [first]);
 		} finally {
 			process.kill(Number(first));
 		}
 		await pause(300);
-		await assert.rejects(showWith(app, note, 500), /didn't confirm/);
+		await assert.rejects(
+			showWith(app, () => note, 500),
+			/didn't confirm/,
+		);
 		const started = await pids();
 		process.kill(Number(started[1]));
 		assert.equal(started.length, 2, "it ended: another may start");
 	});
 
+	it("is asked for its note once it is its turn: what it says may have changed", async (t) => {
+		const app = await standIn(t, `echo "$PI_NOTIFY" >> "\${0%/*}/notes"; sleep 0.3; echo sent`);
+		let body = "The answer.";
+		const first = showWith(app, () => ({ ...note, body }));
+		const second = showWith(app, () => ({ ...note, body }));
+		await pause(150);
+		body = "Ready for input";
+		assert.deepEqual(await Promise.all([first, second]), [true, true]);
+		const notes = (await readFile(join(app, "Contents", "MacOS", "notes"), "utf8")).trim().split("\n");
+		assert.deepEqual(
+			notes.map((each) => JSON.parse(each).body),
+			["The answer.", "Ready for input"],
+		);
+	});
+
 	it("is that it isn't shown when there is no app", async () => {
-		assert.equal(await showWith("/nowhere", note), false);
+		assert.equal(await showWith("/nowhere", () => note), false);
 	});
 });

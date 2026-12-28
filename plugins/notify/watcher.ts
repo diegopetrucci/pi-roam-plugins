@@ -1,7 +1,8 @@
 // Watches every session at work, and notifies when one's agent has finished or failed.
 import {
 	attention,
-	type Context,
+	awaitWithContext,
+	type Ctx,
 	contribute,
 	type FacetHost,
 	PI_WORKSPACE,
@@ -49,38 +50,41 @@ export function serveWatcher(host: FacetHost<PiRoamPrincipal>): void {
 		const things = self.get(Things, {});
 		const runtime = self.registry(ServerRuntime);
 
-		/**
-		 * What `session` answered in the run that ended as `summary` says; none also when it can't be read, or no longer
-		 * may be sent: the settings and `ended` (whether it hasn't worked again) are looked at after everything else.
-		 */
-		const answerOf = async (session: WorkspaceId, summary: SessionSummary, ended: () => boolean, ctx: Context) => {
-			const { settings } = store;
-			if (!settings.value.answer) return undefined;
+		/** `session`'s last answer (`lastAnswer`), while the settings show it; none also when it can't be read. */
+		const answerOf = async (session: WorkspaceId, summary: SessionSummary, root: Ctx<PiRoamPrincipal>) => {
+			if (!store.settings.value.answer) return undefined;
 			try {
-				const answer = await runtime.value.host.root(
-					(root) => lastAnswer(session, summary, root),
-					withAbortSignal(AbortSignal.timeout(ANSWER_MS), ctx),
-				);
-				return settings.value.answer && ended() ? answer : undefined;
+				const limit = withAbortSignal(AbortSignal.timeout(ANSWER_MS), root);
+				return await awaitWithContext(lastAnswer(session, summary, root), limit);
 			} catch (error) {
-				reportError("notify: a session's answer wasn't read", error, ctx);
+				reportError("notify: a session's answer wasn't read", error, root);
 				return undefined;
 			}
 		};
 
-		const announce = async (session: SelectionRowKey, name: string, ended: () => boolean, ctx: Context) => {
+		/** `ended`: whether the session hasn't worked again. */
+		const announce = async (
+			session: SelectionRowKey,
+			name: string,
+			ended: () => boolean,
+			root: Ctx<PiRoamPrincipal>,
+		) => {
 			// None: archived or removed.
-			const facts = (await things.factsOf({ rows: [session] }, ctx))[0];
+			const facts = (await things.factsOf({ rows: [session] }, root))[0];
 			if (facts === undefined || facts.attention === "working" || facts.summary === null) return;
 			// The rows are sessions: the summary is theirs.
 			const summary = facts.summary as SessionSummary;
 			const failed = summary.run === "failed";
 			const ending = bodyOf(summary);
 			if (ending === undefined) return;
-			const answer = failed ? undefined : await answerOf(session as WorkspaceId, summary, ended, ctx);
-			const note = { id: session, title: name, body: answer ?? ending, failed };
+			const answer = failed ? undefined : await answerOf(session as WorkspaceId, summary, root);
+			// Asked for as it goes out, also when it had to wait: the answer may no longer be one to send.
+			const note = () => {
+				const body = store.settings.value.answer && ended() ? answer?.() : undefined;
+				return { id: session, title: name, body: body ?? ending, failed };
+			};
 			for (const problem of await deliver(store.settings.value, note, runtime.value.cacheDir)) {
-				reportError("notify: a notification wasn't sent", problem, ctx);
+				reportError("notify: a notification wasn't sent", problem, root);
 			}
 		};
 
@@ -101,7 +105,7 @@ export function serveWatcher(host: FacetHost<PiRoamPrincipal>): void {
 					const ended = () => settling.get(session) === wait;
 					if (!ended()) return;
 					try {
-						await announce(session, name, ended, ctx);
+						await runtime.value.host.root((root) => announce(session, name, ended, root), ctx);
 					} finally {
 						if (ended()) settling.delete(session);
 					}
