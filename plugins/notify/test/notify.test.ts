@@ -102,13 +102,17 @@ const holding = <T>(
 	);
 
 /** A session named `name` whose model answers with `script`; without one it has no model. */
-async function session(name: string, script?: string[]): Promise<WorkspaceId> {
+async function session(
+	name: string,
+	script?: string[],
+	{ by: maker = me, shared = true }: { by?: PagePerson; shared?: boolean } = {},
+): Promise<WorkspaceId> {
 	const provider = script && (await testModelProvider(t, { workspace: pi, by: me, script }, context));
 	const model = provider ? ({ provider, model: ids.model("faux-1"), thinking: "off" } as const) : null;
-	const by = { kind: "person", person: me.person } as const;
+	const by = { kind: "person", person: maker.person } as const;
 	return asServer(async (ctx) => {
 		const things = await ctx.get(Things, {});
-		return (await makeWorkspace(things, SessionWorkspace, { workspace: pi, name, input: { model }, by }, ctx))
+		return (await makeWorkspace(things, SessionWorkspace, { workspace: pi, name, input: { model, shared }, by }, ctx))
 			.workspace;
 	});
 }
@@ -117,6 +121,9 @@ const control = <T>(
 	workspace: WorkspaceId,
 	fn: (ref: Reference<typeof SessionControl>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ) => asServer(async (ctx) => fn(await ctx.get(SessionControl, { session: sessionOf(workspace) }), ctx));
+
+/** The bodies received, in order. */
+const messages = () => received.map((note) => (note as { message: string }).message);
 
 const send = (workspace: WorkspaceId, requestId: string) =>
 	control(workspace, (ref, ctx) =>
@@ -143,7 +150,7 @@ describe("a session's agent", () => {
 				path: "/ntfy/",
 				topic: "pi-test",
 				title: "Garden “é”",
-				message: "Ready for input",
+				message: "Watered.",
 				tags: ["white_check_mark"],
 			},
 		]);
@@ -155,6 +162,51 @@ describe("a session's agent", () => {
 		const { message, tags } = received[0] as { message: string; tags: string[] };
 		assert.match(message, /^Failed/);
 		assert.deepEqual(tags, ["exclamation"]);
+	});
+
+	it("says what it answered in this run, never an older answer", async () => {
+		const garden = await session("Garden", ["## Done\n\nWatered `roses` and [more](https://example.com).", ""]);
+		await send(garden, "1");
+		await eventually("the notification", () => received.length === 1);
+		await send(garden, "2");
+		await eventually("the second notification", () => received.length === 2);
+		assert.deepEqual(messages(), ["Done: Watered roses and more.", "Ready for input"]);
+	});
+
+	it("says what it made of a subagent's report, not what either said before", async () => {
+		const spawn = 'return await tools.pi__subagents__tools__spawn({ name: "gardener", task: "Water it." });';
+		// Each conversation goes through the script on its own: the subagent, which may spawn none, ends at the second.
+		const script = [callAnswer("codemode", { code: spawn }), "On its way.", "All watered."];
+		await send(await session("Garden", script), "1");
+		await eventually("the notification", () => received.length > 0);
+		await pause(QUIET_MS);
+		assert.deepEqual(messages(), ["All watered."]);
+	});
+
+	it("says its own answer when several finish together", async () => {
+		const names = ["One", "Two", "Three"];
+		const sessions = await Promise.all(names.map((name) => session(name, [`${name} is done.`])));
+		await Promise.all(sessions.map((each) => send(each, "1")));
+		await eventually("the notifications", () => received.length === 3);
+		assert.deepEqual(messages().sort(), names.map((name) => `${name} is done.`).sort());
+	});
+
+	it("says no answer when that is turned off", async () => {
+		await holding(me, (ref, ctx) => ref.change!({ answer: false }, ctx));
+		await send(await session("Garden", ["Watered."]), "1");
+		await eventually("the notification", () => received.length > 0);
+		assert.deepEqual(messages(), ["Ready for input"]);
+	});
+
+	it("says no answer of someone else's Private session, but an owner's", async () => {
+		const ann = await person(t, { name: "Ann", in: [pi], role: "editor" }, context);
+		await send(await session("Diary", ["Dear diary."], { by: ann, shared: false }), "1");
+		await eventually("the notification", () => received.length === 1);
+		await send(await session("Shared", ["Hello all."], { by: ann }), "1");
+		await eventually("the second notification", () => received.length === 2);
+		await send(await session("Mine", ["Only you."], { shared: false }), "1");
+		await eventually("the third notification", () => received.length === 3);
+		assert.deepEqual(messages(), ["Ready for input", "Hello all.", "Only you."]);
 	});
 
 	it("isn't announced when a person stops it", async () => {

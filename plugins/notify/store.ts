@@ -7,14 +7,16 @@ import { notifyPlugin } from "./plugin.ts";
 
 const Stored = notifyPlugin.document("settings", {
 	schema: Settings,
-	version: 1,
+	version: 2,
 	persist: true,
 	checkpointWhen: () => true,
 	initial: () => FIRST_SETTINGS,
+	// Version 1 had no `answer`: it is on for everyone.
+	migrate: (old) => ({ ...(old as Omit<Settings, "answer">), answer: true }),
 });
 
 export const SettingsStore = notifyPlugin.local("store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: { settings: Settings, change: method(SettingsChange) },
 });

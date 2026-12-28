@@ -12,16 +12,21 @@ import {
 	type SelectionRowKey,
 	sleep,
 	untilAborted,
+	type WorkspaceId,
+	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, serveSelections, Things } from "@earendil-works/pi-roam/v1/server";
 import type { SessionSummary } from "@earendil-works/pi-roam/v1/sessions";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { lastAnswer } from "./answer.ts";
 import { deliver } from "./channels.ts";
 import { notifyPlugin } from "./plugin.ts";
 import { SettingsStore } from "./store.ts";
 
 /** How long a session must stay idle first: work may go on just after a run ends, as when a subagent's report starts one. */
 const SETTLE_MS = 1_000;
+/** How long a session has to say what it answered: its notification goes out without it then. */
+const ANSWER_MS = 5_000;
 
 const WorkingSessions = notifyPlugin.selection("working", {
 	kinds: [SessionWorkspace],
@@ -30,7 +35,7 @@ const WorkingSessions = notifyPlugin.selection("working", {
 	sort: [],
 });
 
-/** What to say of a session that stopped working; nothing for one a person stopped. */
+/** What to say of a session that stopped working, without its answer; nothing for one a person stopped. */
 function bodyOf({ run, reason }: SessionSummary): string | undefined {
 	if (run === "idle") return "Ready for input";
 	if (run === "failed") return reason === undefined ? "Failed" : `Failed: ${reason}`;
@@ -44,15 +49,30 @@ export function serveWatcher(host: FacetHost<PiRoamPrincipal>): void {
 		const things = self.get(Things, {});
 		const runtime = self.registry(ServerRuntime);
 
+		/** `session`'s last answer, while the settings show it; none also when it can't be read. */
+		const answerOf = async (session: WorkspaceId, { main }: SessionSummary, ctx: Context) => {
+			if (!store.settings.value.answer) return undefined;
+			try {
+				return await runtime.value.host.root(
+					(root) => lastAnswer(session, main, root),
+					withAbortSignal(AbortSignal.timeout(ANSWER_MS), ctx),
+				);
+			} catch (error) {
+				reportError("notify: a session's answer wasn't read", error, ctx);
+				return undefined;
+			}
+		};
+
 		const announce = async (session: SelectionRowKey, name: string, ctx: Context) => {
 			// None: archived or removed.
 			const facts = (await things.factsOf({ rows: [session] }, ctx))[0];
 			if (facts === undefined || facts.attention === "working" || facts.summary === null) return;
 			// The rows are sessions: the summary is theirs.
 			const summary = facts.summary as SessionSummary;
-			const body = bodyOf(summary);
-			if (body === undefined) return;
-			const note = { id: session, title: name, body, failed: summary.run === "failed" };
+			const ending = bodyOf(summary);
+			if (ending === undefined) return;
+			const answer = summary.run === "idle" ? await answerOf(session as WorkspaceId, summary, ctx) : undefined;
+			const note = { id: session, title: name, body: answer ?? ending, failed: summary.run === "failed" };
 			for (const problem of await deliver(store.settings.value, note, runtime.value.cacheDir)) {
 				reportError("notify: a notification wasn't sent", problem, ctx);
 			}

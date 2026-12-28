@@ -22,12 +22,28 @@ Desktop notifications are on once the plugin is installed. To change how you are
 
 **Send a test** sends one through everything that is on and shows what went wrong.
 
+### What a notification says
+
+- The title is the session's name, which can be the start of your first message.
+- The text is the start of the agent's last answer, at most 240 characters, without its Markdown. Code blocks are left out, unless there is nothing else.
+- When there is no answer, it says "Ready for input". When the agent failed, it says why.
+- Your messages, the agent's thinking, what its tools gave and its subagents' answers are never in it.
+- For a Private session, the answer shows only if nobody but the Pi's owners has a role there. Otherwise it says "Ready for input", so nobody's Private conversation is sent to you. The same goes for sessions in a Private workspace.
+
+### Where that text goes
+
+- **Desktop notification**: to the system's notifications on the computer Pi runs on. They may show on its lock screen.
+- **ntfy topic**: to the topic's server, such as ntfy.sh, and through it to your phone. The server and anyone who knows the topic's name can read it.
+
+To keep answers out of both, turn off **Show the answer** in **Notifications**. The session's name is still sent.
+
+**Show the answer** is on unless you turn it off, also after an update from 0.1.1 or older, which sent no answers. So if you had an ntfy topic set, the start of each answer now goes to its server too.
+
 ## Good to know
 
 - You are notified when a session's agent finishes or fails, once its subagents are done too. You aren't when you stop it.
-- A notification shows the session's name and "Ready for input", or why it failed. A session can be named after the start of your first message, so that may show too. Nothing else of the conversation does.
-- It covers every session in your Pi, also private ones and those of other people, and also the session you are looking at.
-- Anyone who knows an ntfy topic can read it, and on ntfy.sh the session names pass through that server. Topics that need a login aren't supported.
+- It covers every session in your Pi, also Private ones and those of other people, and also the session you are looking at.
+- ntfy topics that need a login aren't supported.
 - Only Admins of Global see and change these settings. Agents can't.
 - A finished session has a green check, a failed one a red mark. On Linux they have your desktop's information and error icons, on ntfy ✅ and ❗. On Windows they have no picture.
 - On Linux, notifications need `notify-send`, and sounds `canberra-gtk-play` or `paplay`.

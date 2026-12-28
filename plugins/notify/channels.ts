@@ -4,6 +4,7 @@ import { execFile } from "node:child_process";
 import { join } from "node:path";
 import type { Settings } from "./contract.ts";
 import { showOnMac } from "./mac-app.ts";
+import { oneLine } from "./plain-text.ts";
 
 export type Note = {
 	/** What it is about: on macOS a later one with the same id takes its place. */
@@ -22,14 +23,19 @@ const TOPIC = /^https?:\/\/[^\s/@?#]+(?:\/[^\s/@?#]+)*\/[A-Za-z0-9_-]{1,64}$/;
 /** Whether `address` is an ntfy topic's: a server's, then the topic's name. */
 export const isTopic = (address: string): boolean => TOPIC.test(address) && URL.canParse(address);
 
-/** `text` on one line, without control characters, and not too long for a notification. */
-function oneLine(text: string): string {
-	const line = text.replace(/[\s\p{Cc}]+/gu, " ").trim();
-	return line.length > 200 ? `${line.slice(0, 199).toWellFormed()}…` : line;
-}
+/**
+ * The most a notification says, in UTF-16 units: a phone shows its title on one line, and four lines of 40 to 55
+ * characters of its text. Nothing more is sent than is likely read.
+ */
+const TITLE_MAX = 80;
+export const BODY_MAX = 240;
 
 /** PowerShell ends a single-quoted text at a typographic quote too: each one is doubled. */
 const powershellText = (text: string): string => `'${text.replace(/['‘’‚‛]/g, "$&$&")}'`;
+
+/** notify-send reads backslash escapes in a body, and the desktop reads HTML in it: `text` stays as it is. */
+const notifySendBody = (text: string): string =>
+	text.replaceAll("\\", "\\\\").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 const powershell = (script: string): Command => ["powershell.exe", "-NoProfile", "-Command", script];
 
@@ -46,7 +52,7 @@ function toastScript({ title, body }: Note): string {
 	].join("; ");
 }
 
-/** The command that shows `note` on `system`; on macOS, where the plugin's own app can't. A session's name is anyone's text: it never reaches a shell or a script unquoted. */
+/** The command that shows `note` on `system`; on macOS, where the plugin's own app can't. A session's name and its agent's answer are anyone's text: they never reach a shell or a script unquoted. */
 export function desktopCommand(system: System, note: Note): Command {
 	switch (system) {
 		case "macos":
@@ -63,7 +69,7 @@ export function desktopCommand(system: System, note: Note): Command {
 				`--icon=${note.failed ? "dialog-error" : "dialog-information"}`,
 				"--",
 				note.title,
-				note.body,
+				notifySendBody(note.body),
 			];
 		case "windows":
 			return powershell(toastScript(note));
@@ -140,7 +146,11 @@ async function publish(address: string, note: Note): Promise<void> {
 
 /** Sends a notification through everything that is on; answers what went wrong, one text per failure, and never throws. */
 export async function deliver(settings: Settings, given: Note, cacheDir: string): Promise<string[]> {
-	const note = { ...given, title: oneLine(given.title), body: oneLine(given.body) };
+	const note = {
+		...given,
+		title: oneLine(given.title, TITLE_MAX) || "Pi",
+		body: oneLine(given.body, BODY_MAX),
+	};
 	const system = thisSystem();
 	const sent = await Promise.allSettled([
 		settings.desktop && showOnDesktop(system, note, cacheDir),

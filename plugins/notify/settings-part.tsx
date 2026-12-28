@@ -18,7 +18,7 @@ import { messages } from "./messages.ts";
 export const SETTINGS_READ = ["settings"] as const;
 
 export function SettingsPart({ held, readOnly }: ThingSettingsProps<typeof SettingsKind, typeof SETTINGS_READ>) {
-	const { desktop, sound, ntfy } = held.data.settings;
+	const { desktop, sound, ntfy, answer } = held.data.settings;
 	const edit = readOnly ? undefined : held.can.edit;
 	const action = useAction(held);
 	const { t } = useMessages(messages);
@@ -45,7 +45,7 @@ export function SettingsPart({ held, readOnly }: ThingSettingsProps<typeof Setti
 		const result = await action.run((ctx) => edit.test({}, ctx));
 		if (result.kind === "done") setTested({ with: current, problems: result.value });
 	};
-	const toggle = (field: "desktop" | "sound") =>
+	const toggle = (field: "desktop" | "sound" | "answer") =>
 		edit === undefined ? undefined : (on: boolean) => void change({ [field]: on });
 	const anyOn = desktop || sound || ntfy !== "";
 	const field = { placeholder: "https://ntfy.sh/my-secret-topic", value: draft ?? ntfy };
@@ -100,6 +100,15 @@ export function SettingsPart({ held, readOnly }: ThingSettingsProps<typeof Setti
 					{saveButton}
 				</>
 			)}
+			<RowList>
+				<SwitchRow
+					checked={answer}
+					description={t("answerWhere")}
+					disabled={action.pending}
+					label={t("answer")}
+					onChange={toggle("answer")}
+				/>
+			</RowList>
 			{edit !== undefined && (
 				<Button disabled={!anyOn || unsaved} hierarchy="secondary" onClick={test} pending={action.pending}>
 					{t("test")}
