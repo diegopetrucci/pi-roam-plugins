@@ -22,7 +22,7 @@
 - [x] Changelog placeholders replaced in all 7 CHANGELOG.md files, and the notes checked against the code by an independent review; its corrections are in.
 - [x] `npm run ci` passed: 181 tests, 0 failed.
 - [x] The plugins' server tests pass on Pi Roam 1.10.0, 1.11.0 and 1.12.0.
-- [ ] GitHub CI passes on the release PR.
+- [x] GitHub CI passed on the release PR.
 - [ ] Contributor audit of `v0.1.0..v0.2.0` passes.
 
 Observed 2026-12-28 on Node 26.15.1.
@@ -40,7 +40,7 @@ Observed 2026-12-28 on Node 26.15.1.
 
 After the prep PR is merged, tagged and released on GitHub with the whole of `docs/github-release-v0.2.0.md` as its text:
 
-- [ ] test the merged plugins in a Pi with real models: `developer` on a small task, and that its write and edit tools refuse files outside its folder
+- [x] test the merged plugins in a Pi with real models: on 2026-12-28, in the Mac app with Pi Roam 1.12.0, `main` at `6c78f50` loaded over the earlier install. `developer` (Claude Opus 5.6) finished a small task, and its write and edit tools refused four paths outside its folder, one absolute and two through a link. `code-reviewer` (another provider's GPT model) had reviewed #12 and these notes
 - [ ] Diego: from a clean checkout of tag `v0.2.0`, run `npm login`, then publish the five new packages:
 
   ```bash
