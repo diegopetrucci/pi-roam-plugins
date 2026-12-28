@@ -44,6 +44,8 @@ npm run format
 npm run ci
 ```
 
+The page tests (`plugins/*/test/*.test.tsx` and `test/*.page.mjs`) run in Chrome or Chromium and fail when they find neither. To use another binary, set `CHROMIUM_BIN` to its path.
+
 The subagent plugins share the code in `shared/subagent`. Edit it there, then run `npm run sync:shared` to copy it into each plugin.
 
 To try your changes, install the checkout once with `pi-roam plugin install "$PWD"`, then run `pi-roam apply` after each edit.

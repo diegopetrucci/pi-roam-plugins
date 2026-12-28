@@ -1,88 +1,83 @@
-// The settings' part on page stand-ins: a switch writes at once, the address once it is saved, and a test says how it went.
+// The settings' part in a page of a real browser on a real server: a switch writes at once, the address once it is saved,
+// and a test says how it went. A test is only sent with the desktop off and a stand-in as the ntfy server: a real
+// notification would show on the machine that runs this.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { useThing } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { FIRST_SETTINGS, type Settings, type SettingsChange, SettingsKind } from "../contract.ts";
+import { SettingsKind } from "../contract.ts";
 import { SETTINGS_READ, SettingsPart } from "../settings-part.tsx";
-import notifyWeb from "../web.tsx";
+import { changeSettings, findSettings, ntfyAnswers, startNtfy, stopNtfy, type Where } from "./settings-page.node.ts";
 
-const pi = ids.workspace("pi");
-const thing = ids.thing("n1", SettingsKind);
 const NO_ROUTE = { value: undefined, inner: [], go: () => {}, replace: () => {} };
 
-function Page() {
-	const hold = useThing(SettingsKind, pi, thing, SETTINGS_READ);
+function Page({ workspace, thing }: Where) {
+	const hold = useThing(SettingsKind, workspace, thing, SETTINGS_READ);
 	return hold.kind === "ready" ? (
-		<SettingsPart held={hold.held} kept={null} readOnly={false} route={NO_ROUTE} thing={thing} workspace={pi} />
+		<SettingsPart
+			held={hold.held}
+			kept={null}
+			readOnly={false}
+			route={NO_ROUTE}
+			thing={thing}
+			workspace={workspace}
+		/>
 	) : null;
 }
 
-let page: PageStandIns;
-let changes: SettingsChange[];
-let problems: string[];
-let settings: ReturnType<typeof standInValue<Settings>>;
+let page: ComponentPage;
+let settings: Where;
 beforeEach(async () => {
-	changes = [];
-	problems = [];
-	settings = standInValue<Settings>(FIRST_SETTINGS);
-	page = await pageStandIns(
-		{
-			tree: {
-				workspace: pi,
-				kind: ids.kind("pi.things.pi"),
-				name: "Root",
-				things: [{ thing, kind: SettingsKind.name, name: "Notifications", ticks: ["read", "edit"] }],
-			},
-			serve: [
-				standIn(SettingsKind, ({ self }) => ({
-					settings: () => settings.watch(self),
-					change: async (change) => {
-						changes.push(change);
-						settings.set({ ...settings.value, ...change });
-						return null;
-					},
-					test: async () => problems,
-				})),
-			],
-			builtIns: ["things", "transcript", "mentions", "preferences"],
-			facets: [{ name: "notify", facet: notifyWeb }],
-		},
-		context,
-	);
-	page.render(<Page />);
+	page = await componentPage({ as: "owner", builtIns: ["things", "transcript", "mentions", "preferences"] });
+	settings = await findSettings();
 });
-afterEach(() => page.close(context));
+afterEach(stopNtfy);
 
+/** The changes the page sent. */
+const changes = () =>
+	page.calls.log
+		.filter(({ contract, method }) => contract === SettingsKind.name && method === "change")
+		.map(({ args }) => args[0]);
 const button = (name: string) => page.screen.getByRole<HTMLButtonElement>("button", { name });
 
 it("saves the address on Save, a switch at once", async () => {
+	page.render(<Page {...settings} />);
 	const field = await page.screen.findByPlaceholderText<HTMLInputElement>(/ntfy/);
 	assert.equal(button("Save").disabled, true);
-	await page.user.type(field, "https://ntfy.sh/x");
-	assert.deepEqual(changes, []);
+	assert.equal(button("Send a test").disabled, false);
+	await page.user.type(field, "https://ntfy.example/x");
+	assert.deepEqual(changes(), []);
 	assert.equal(button("Send a test").disabled, true, "the address isn't saved yet");
 	await page.user.click(button("Save"));
-	await waitFor(() => assert.deepEqual(changes, [{ ntfy: "https://ntfy.sh/x" }]));
+	await waitFor(() => assert.equal(button("Send a test").disabled, false));
+	assert.deepEqual(changes(), [{ ntfy: "https://ntfy.example/x" }]);
 	await page.user.click(page.screen.getByRole("switch", { name: /^Sound/ }));
-	await waitFor(() => assert.deepEqual(changes[1], { sound: true }));
-	assert.deepEqual(page.errors, []);
+	await waitFor(() => assert.ok(page.screen.queryByRole("switch", { name: /^Sound/, checked: true }) !== null));
+	assert.deepEqual(changes().slice(1), [{ sound: true }]);
+	assert.equal(field.value, "https://ntfy.example/x");
 });
 
-it("says how a test went, and offers none with everything off", async () => {
-	await page.screen.findByPlaceholderText(/ntfy/);
+it("says how a test went, until the settings change", async () => {
+	const ntfy = await startNtfy();
+	await changeSettings(settings, { desktop: false, ntfy });
+	page.render(<Page {...settings} />);
+	await page.screen.findByRole("switch", { name: /^Desktop/, checked: false });
 	await page.user.click(button("Send a test"));
 	await page.screen.findByText("Sent.");
-	settings.set({ ...FIRST_SETTINGS, ntfy: "https://ntfy.sh/theirs" });
+	await changeSettings(settings, { ntfy: `${ntfy}-theirs` });
 	await waitFor(() => assert.ok(page.screen.queryByText("Sent.") === null, "someone else changed the settings"));
-	settings.set(FIRST_SETTINGS);
-	problems = ["ntfy answered 403"];
+	await ntfyAnswers(403);
 	await page.user.click(button("Send a test"));
 	await page.screen.findByText("ntfy answered 403");
-	await page.user.click(page.screen.getByRole("switch", { name: /^Desktop/ }));
+	await page.user.click(page.screen.getByRole("switch", { name: /^Sound/ }));
+	await waitFor(() => assert.ok(page.screen.queryByText("ntfy answered 403") === null));
+});
+
+it("offers no test with everything off", async () => {
+	page.render(<Page {...settings} />);
+	await page.user.click(await page.screen.findByRole("switch", { name: /^Desktop/, checked: true }));
 	await waitFor(() => assert.equal(button("Send a test").disabled, true));
-	assert.ok(page.screen.queryByText("ntfy answered 403") === null);
+	await page.screen.findByText("Turn on at least one of these first.");
+	assert.deepEqual(changes(), [{ desktop: false }]);
 });
