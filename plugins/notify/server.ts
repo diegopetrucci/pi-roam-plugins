@@ -1,5 +1,5 @@
 import { defineFacet } from "@earendil-works/pi-roam/v1";
-import { thingServer } from "@earendil-works/pi-roam/v1/server";
+import { ServerRuntime, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { deliver } from "./channels.ts";
 import { SettingsKind } from "./contract.ts";
 import { SettingsStore, serveStore } from "./store.ts";
@@ -11,10 +11,16 @@ export default defineFacet((host) => {
 	thingServer(host, SettingsKind, {
 		implement: ({ self }) => {
 			const store = self.get(SettingsStore, {});
+			const runtime = self.registry(ServerRuntime);
 			return {
 				settings: () => store.settings,
 				change: (change, ctx) => store.change(change, ctx),
-				test: async () => deliver(store.settings.value, { title: "Pi", body: "This is a test." }),
+				test: async () =>
+					deliver(
+						store.settings.value,
+						{ id: "test", title: "Pi", body: "This is a test.", failed: false },
+						runtime.value.cacheDir,
+					),
 			};
 		},
 	});

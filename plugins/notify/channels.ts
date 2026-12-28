@@ -1,9 +1,18 @@
 // The ways a notification goes out: the operating system's notifications, a sound, an ntfy topic. The desktop and sound
 // commands come from the pi extension `notify` (github.com/diegopetrucci/pi-extensions).
 import { execFile } from "node:child_process";
+import { join } from "node:path";
 import type { Settings } from "./contract.ts";
+import { showOnMac } from "./mac-app.ts";
 
-export type Note = { readonly title: string; readonly body: string };
+export type Note = {
+	/** What it is about: on macOS a later one with the same id takes its place. */
+	readonly id: string;
+	readonly title: string;
+	readonly body: string;
+	/** Whether it tells of a failure: it looks different then. */
+	readonly failed: boolean;
+};
 export type System = "macos" | "linux" | "windows";
 type Command = readonly [program: string, ...args: string[]];
 
@@ -37,7 +46,7 @@ function toastScript({ title, body }: Note): string {
 	].join("; ");
 }
 
-/** The command that shows `note` on `system`. A session's name is anyone's text: it never reaches a shell or a script unquoted. */
+/** The command that shows `note` on `system`; on macOS, where the plugin's own app can't. A session's name is anyone's text: it never reaches a shell or a script unquoted. */
 export function desktopCommand(system: System, note: Note): Command {
 	switch (system) {
 		case "macos":
@@ -48,7 +57,14 @@ export function desktopCommand(system: System, note: Note): Command {
 				`display notification ${JSON.stringify(note.body)} with title ${JSON.stringify(note.title)}`,
 			];
 		case "linux":
-			return ["notify-send", "--app-name=Pi", "--", note.title, note.body];
+			return [
+				"notify-send",
+				"--app-name=Pi",
+				`--icon=${note.failed ? "dialog-error" : "dialog-information"}`,
+				"--",
+				note.title,
+				note.body,
+			];
 		case "windows":
 			return powershell(toastScript(note));
 	}
@@ -85,6 +101,13 @@ function run([program, ...args]: Command): Promise<void> {
 	});
 }
 
+/** Shows `note` on this machine. `cacheDir` is Pi's: macOS's notification app is made there. */
+async function showOnDesktop(system: System, note: Note, cacheDir: string): Promise<void> {
+	// Not shown: the app couldn't be made, or the person hasn't allowed its notifications. Script Editor's may be.
+	if (system === "macos" && (await showOnMac(join(cacheDir, "notify"), note))) return;
+	await run(desktopCommand(system, note));
+}
+
 async function playSound(system: System): Promise<void> {
 	let failure: unknown;
 	for (const command of soundCommands(system)) {
@@ -102,7 +125,13 @@ async function publish(address: string, note: Note): Promise<void> {
 	const at = address.lastIndexOf("/") + 1;
 	const response = await fetch(address.slice(0, at), {
 		method: "POST",
-		body: JSON.stringify({ topic: address.slice(at), title: note.title, message: note.body }),
+		// ntfy shows a tag that names an emoji as that emoji, before the title.
+		body: JSON.stringify({
+			topic: address.slice(at),
+			title: note.title,
+			message: note.body,
+			tags: [note.failed ? "exclamation" : "white_check_mark"],
+		}),
 		signal: AbortSignal.timeout(LIMIT_MS),
 	});
 	await response.body?.cancel();
@@ -110,11 +139,11 @@ async function publish(address: string, note: Note): Promise<void> {
 }
 
 /** Sends a notification through everything that is on; answers what went wrong, one text per failure, and never throws. */
-export async function deliver(settings: Settings, { title, body }: Note): Promise<string[]> {
-	const note = { title: oneLine(title), body: oneLine(body) };
+export async function deliver(settings: Settings, given: Note, cacheDir: string): Promise<string[]> {
+	const note = { ...given, title: oneLine(given.title), body: oneLine(given.body) };
 	const system = thisSystem();
 	const sent = await Promise.allSettled([
-		settings.desktop && run(desktopCommand(system, note)),
+		settings.desktop && showOnDesktop(system, note, cacheDir),
 		settings.sound && playSound(system),
 		settings.ntfy !== "" && publish(settings.ntfy, note),
 	]);
