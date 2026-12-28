@@ -20,9 +20,9 @@ The developer works in your session's folder, or in another one if you name it, 
 
 ## What the subagent can do
 
-It can read, write and edit files and run **any command**, without asking you. It also has code mode and the tools of every connected MCP server.
+It can read files, write and edit them, and run **any command**, without asking you. It also has code mode and the tools of every connected MCP server.
 
-It is told to stay in the working folder, to leave your uncommitted changes alone, and not to commit, push or publish unless the task says so. Nothing enforces that, so check what it did.
+Its write and edit tools refuse files outside the working folder, also when a link leads there. If you've switched off Pi Roam's own write or edit tool for the session, the developer's is off too. **Commands and MCP tools have no such limit.** It is told to stay in the folder with those too, to leave your uncommitted changes alone, and not to commit, push or publish unless the task says so. Nothing enforces that, so check what it did.
 
 ## Good to know
 
@@ -30,6 +30,6 @@ It is told to stay in the working folder, to leave your uncommitted changes alon
 - It works in the same folder as your agent, so both can edit the same files.
 - You can watch it work in the session's list of subagents, and stop it there. Changes it already made stay.
 - It needs Pi Roam's own subagents and code mode to be on.
-- To turn it off, open **Settings → Agent tools → Developer**.
+- To turn it off, or take its write or edit tool away, open **Settings → Agent tools → Developer**.
 
 Adapted from my pi extension [`developer`](https://github.com/diegopetrucci/pi-extensions/tree/main/extensions/developer).

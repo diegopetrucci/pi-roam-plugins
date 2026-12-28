@@ -13,6 +13,10 @@ export default defineFacet((_host, self) => {
 		switches: SWITCHES,
 		note: messages.message("note"),
 		hiddenLine: messages.message("hidden"),
-		labels: { implement: { label: messages.message("implement") } },
+		labels: {
+			implement: { label: messages.message("implement") },
+			write: { label: messages.message("write") },
+			edit: { label: messages.message("edit") },
+		},
 	});
 });
