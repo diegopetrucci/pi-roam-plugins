@@ -4,7 +4,7 @@
 
 Draft for publication only after the packages are verified on npm:
 
-Five new Pi Roam plugins. `oracle`, `contrarian` and `code-reviewer` ask a strong model of another family for a second opinion, the case against your plan, or a code review. `developer` implements one task and checks it. `notify` tells you when an agent is done, on your computer or, if you set it up, your phone.
+Five new Pi Roam plugins. `oracle`, `contrarian` and `code-reviewer` ask another strong model, of another family when you have one, for a second opinion, the case against your plan, or a code review. `developer` implements one task and checks it. `notify` tells you when an agent is done, on your computer or, if you set it up, your phone.
 
 `pi-roam plugin install npm:pi-roam-plugins`
 
