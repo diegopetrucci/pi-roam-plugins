@@ -1,10 +1,11 @@
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { DeveloperKind, SWITCHES } from "./contract.ts";
+import { fileTools } from "./files.ts";
 import { serveSubagent } from "./shared/subagent.ts";
 
 const PROMPT = `You are the Developer, an isolated senior-engineer agent. Implement exactly one task in the local checkout, validate it, and return a concise completion report.
 
-You have \`read\`, \`write\`, \`edit\` and \`bash\`. \`bash\` is unrestricted and is not sandboxed: use it only for the task (inspection, validation, repository tooling). Never modify files outside the working folder, with any tool, or bypass the rules below. Use MCP tools only within the task scope and avoid state-changing actions the task does not require.
+You have \`read\` and \`bash\`. Scripts (\`codemode\`) also have \`tools.developer__tools__write({ path, content })\` and \`tools.developer__tools__edit({ path, edits: [{ oldText, newText }] })\`: change files with these. They refuse paths outside the working folder; \`bash\` doesn't. \`bash\` is unrestricted and is not sandboxed: use it only for the task (inspection, validation, repository tooling). Never modify files outside the working folder, with any tool, or bypass the rules below. Use MCP tools only within the task scope and avoid state-changing actions the task does not require.
 
 ## Source of truth
 
@@ -59,6 +60,7 @@ export default defineFacet((_host, self) =>
 		description:
 			"Implements exactly one well-scoped task in your folder, checks it and reports. Give it the acceptance criteria and the checks to run. It edits files and runs any command.",
 		prompt: PROMPT,
-		tools: ["read", "write", "edit", "bash"],
+		tools: ["read", "bash"],
+		ownTools: fileTools,
 	}),
 );
