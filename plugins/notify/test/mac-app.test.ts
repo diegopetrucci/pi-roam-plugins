@@ -79,7 +79,7 @@ describe("the app's answer", { skip: process.platform === "win32" }, () => {
 	});
 
 	it("is an error when it takes too long, whatever it wrote: it may go on", async (t) => {
-		for (const script of [`trap "" TERM; sleep 2; echo "handed over"`, "exec sleep 2"]) {
+		for (const script of [`sleep 1; echo "handed over"`, "exec sleep 1"]) {
 			await assert.rejects(showWith(await standIn(t, script), note, 300), /didn't say/);
 		}
 	});

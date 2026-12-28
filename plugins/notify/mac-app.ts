@@ -198,8 +198,9 @@ export function showWith(app: string, note: Note, limitMs = LIMIT_MS): Promise<b
 		let said = "";
 		const unknown = () => reject(new Error("macOS didn't say whether it showed the notification"));
 		const timer = setTimeout(() => {
-			// It may still write, or hand the note over before it ends.
-			child.kill();
+			// It may still hand the note over. It isn't ended: it may have just asked for permission.
+			child.unref();
+			child.stdout.destroy();
 			unknown();
 		}, limitMs);
 		child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
