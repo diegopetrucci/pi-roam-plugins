@@ -182,11 +182,15 @@ export function macApp(folder: string, registerIt = register): Promise<string> {
 	return app;
 }
 
+/** The apps with a process that took too long and still runs: no other is started beside it, or they would pile up. */
+const stuck = new Set<string>();
+
 /**
  * Has `app` show `note`; answers whether it did. It throws when macOS may have the note and didn't say: sending it
  * another way could show it twice. The app is left running: it may be waiting for a person's permission.
  */
 export function showWith(app: string, note: Note, limitMs = LIMIT_MS): Promise<boolean> {
+	if (stuck.has(app)) return Promise.resolve(false);
 	return new Promise((resolve, reject) => {
 		const { id, title, body, failed } = note;
 		const child = spawn(join(app, "Contents", "MacOS", "applet"), [], {
@@ -196,9 +200,11 @@ export function showWith(app: string, note: Note, limitMs = LIMIT_MS): Promise<b
 			stdio: ["ignore", "pipe", "ignore"],
 		});
 		let said = "";
-		const unknown = () => reject(new Error("macOS didn't say whether it showed the notification"));
+		const unknown = () => reject(new Error("macOS didn't confirm the notification: it may still show"));
 		const timer = setTimeout(() => {
 			// It may still hand the note over. It isn't ended: it may have just asked for permission.
+			stuck.add(app);
+			child.once("exit", () => stuck.delete(app));
 			child.unref();
 			child.stdout.destroy();
 			unknown();

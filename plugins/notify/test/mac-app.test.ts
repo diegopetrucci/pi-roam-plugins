@@ -7,6 +7,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
+import { setTimeout as pause } from "node:timers/promises";
 import { macApp, showWith } from "../mac-app.ts";
 
 const skip = process.platform !== "darwin" && "macOS only";
@@ -75,13 +76,31 @@ describe("the app's answer", { skip: process.platform === "win32" }, () => {
 	});
 
 	it("is an error when macOS may have it: another way could show it twice", async (t) => {
-		await assert.rejects(showWith(await standIn(t, `echo "handed over"; exit 1`), note), /didn't say/);
+		await assert.rejects(showWith(await standIn(t, `echo "handed over"; exit 1`), note), /didn't confirm/);
 	});
 
 	it("is an error when it takes too long, whatever it wrote: it may go on", async (t) => {
 		for (const script of [`sleep 1; echo "handed over"`, "exec sleep 1"]) {
-			await assert.rejects(showWith(await standIn(t, script), note, 300), /didn't say/);
+			await assert.rejects(showWith(await standIn(t, script), note, 300), /didn't confirm/);
 		}
+	});
+
+	it("is that it isn't shown while one that took too long still runs: no other is started", async (t) => {
+		const app = await standIn(t, `echo $$ >> "\${0%/*}/pids"; exec sleep 60`);
+		await assert.rejects(showWith(app, note, 500), /didn't confirm/);
+		const pids = async () => (await readFile(join(app, "Contents", "MacOS", "pids"), "utf8")).trim().split("\n");
+		const [first] = await pids();
+		try {
+			for (let n = 0; n < 5; n++) assert.equal(await showWith(app, note, 500), false);
+			assert.deepEqual(await pids(), [first]);
+		} finally {
+			process.kill(Number(first));
+		}
+		await pause(300);
+		await assert.rejects(showWith(app, note, 500), /didn't confirm/);
+		const started = await pids();
+		process.kill(Number(started[1]));
+		assert.equal(started.length, 2, "it ended: another may start");
 	});
 
 	it("is that it isn't shown when there is no app", async () => {
