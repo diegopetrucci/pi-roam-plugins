@@ -32,6 +32,7 @@ import {
 import { EVERY_DAY, type NewPlan, type ScheduleId, ScheduleKind } from "../contract.ts";
 import { nextRun } from "../next-run.ts";
 import { schedulerPlugin } from "../plugin.ts";
+import { ScheduleStore } from "../store.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const DAY = 24 * 60 * 60 * 1000;
@@ -133,6 +134,21 @@ describe("a due schedule", () => {
 		);
 	});
 
+	it("moves on to the next day when the clock is set back while it runs", async () => {
+		const days = { ...PLAN, days: EVERY_DAY, timeZone: "Europe/Rome" };
+		const due = nextRun(days, ids.epochMs(Date.now() - 3 * DAY));
+		// Just before the due time, as after a correction; the runner itself has nothing to run yet.
+		mock.timers.enable({ apis: ["Date"], now: due - 1000 });
+		const schedule = await make(PLAN);
+		await holding(schedule, async (ref, ctx) => {
+			await until(ref.next!, (at) => at === due, within("the plan", ctx));
+			await asServer(async (root) =>
+				(await root.get(ScheduleStore, {})).ran({ schedule, planned: due, problem: "" }, root),
+			);
+			assert.equal(await until(ref.next!, (at) => at > due, within("the next run", ctx)), nextRun(days, due));
+		});
+	});
+
 	it("isn't sent while it is off, and is planned from now once it is on", async () => {
 		const schedule = await makeOverdue({ ...PLAN, enabled: false });
 		await holding(schedule, async (ref, ctx) => {
@@ -153,8 +169,10 @@ describe("a person", () => {
 			await until(ref.next!, (at) => at === due, within("the plan", ctx));
 			mock.timers.setTime(due);
 			await Promise.all([ref.runNow!(ctx), ref.runNow!(ctx)]);
+			await until(ref.next!, (at) => at > due, within("the planned run", ctx));
+			assert.equal(ref.next!.value, nextRun({ ...PLAN, days: EVERY_DAY, timeZone: "Europe/Rome" }, due));
 		});
-		mock.timers.reset();
+		// Still on the test's clock: on the real one, days later, the next planned run is overdue and sent as well.
 		await prompts(3);
 	});
 
