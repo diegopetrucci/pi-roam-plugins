@@ -1,6 +1,6 @@
 {
 	"name": "pi-roam-notify",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "A Pi Roam plugin that notifies you when an agent finishes and waits for you, on your computer or your phone.",
 	"keywords": [
 		"pi-roam-plugin",

@@ -2,6 +2,10 @@
 
 Notable user-facing changes to this package are listed here, newest first.
 
+## [0.1.1] - 2026-12-28
+
+- No changes to the plugin. This version is published by the release workflow, so npm shows its provenance: which commit it was built from.
+
 ## [0.1.0] - 2026-12-28
 
 - First release. Your agent can ask a strong model of another family to review a change against its task.
