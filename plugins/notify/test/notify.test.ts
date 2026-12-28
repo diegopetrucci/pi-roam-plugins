@@ -18,10 +18,11 @@ import {
 	sessionOf,
 	type ThingId,
 	until,
+	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { makeWorkspace, OneThing, setRowFacts, Things } from "@earendil-works/pi-roam/v1/server";
-import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { SessionControl, type SessionSummary, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	callAnswer,
 	ids,
@@ -31,6 +32,7 @@ import {
 	ROOT_CONVERSATION,
 	refused,
 	TEST_MODEL_PROVIDER,
+	TEST_PLACES,
 	type TestServer,
 	testModelProvider,
 	testServer,
@@ -105,15 +107,15 @@ const holding = <T>(
 async function session(
 	name: string,
 	script?: string[],
-	{ by: maker = me, shared = true }: { by?: PagePerson; shared?: boolean } = {},
+	{ shared = true, workspace = pi }: { shared?: boolean; workspace?: WorkspaceId } = {},
 ): Promise<WorkspaceId> {
 	const provider = script && (await testModelProvider(t, { workspace: pi, by: me, script }, context));
 	const model = provider ? ({ provider, model: ids.model("faux-1"), thinking: "off" } as const) : null;
-	const by = { kind: "person", person: maker.person } as const;
+	const by = { kind: "person", person: me.person } as const;
 	return asServer(async (ctx) => {
 		const things = await ctx.get(Things, {});
-		return (await makeWorkspace(things, SessionWorkspace, { workspace: pi, name, input: { model, shared }, by }, ctx))
-			.workspace;
+		const place = { workspace, name, input: { model, shared }, by };
+		return (await makeWorkspace(things, SessionWorkspace, place, ctx)).workspace;
 	});
 }
 
@@ -129,6 +131,15 @@ const send = (workspace: WorkspaceId, requestId: string) =>
 	control(workspace, (ref, ctx) =>
 		ref.send({ text: "Go.", author: { kind: "plugin", plugin: notifyPlugin.name, name: "Test" }, requestId }, ctx),
 	);
+
+/** Has the lists show session `row` as working or done, whatever its agent does. */
+const show = (row: WorkspaceId, working: boolean) =>
+	asServer(async (ctx) => {
+		const run = working ? "busy" : "idle";
+		const summary = { run, busy: working ? 1 : 0, answeredAt: 0, main: ROOT_CONVERSATION };
+		const facts = { row, attention: working ? "working" : "none", summary } as const;
+		await setRowFacts(await ctx.get(Things, {}), SessionWorkspace, facts, ctx);
+	});
 
 async function eventually(what: string, done: () => boolean | Promise<boolean>): Promise<void> {
 	const end = Date.now() + 30_000;
@@ -198,15 +209,10 @@ describe("a session's agent", () => {
 		assert.deepEqual(messages(), ["Ready for input"]);
 	});
 
-	it("says no answer of someone else's Private session, but an owner's", async () => {
-		const ann = await person(t, { name: "Ann", in: [pi], role: "editor" }, context);
-		await send(await session("Diary", ["Dear diary."], { by: ann, shared: false }), "1");
+	it("says no answer of a Private session, also an owner's", async () => {
+		await send(await session("Diary", ["Dear diary."], { shared: false }), "1");
 		await eventually("the notification", () => received.length === 1);
-		await send(await session("Shared", ["Hello all."], { by: ann }), "1");
-		await eventually("the second notification", () => received.length === 2);
-		await send(await session("Mine", ["Only you."], { shared: false }), "1");
-		await eventually("the third notification", () => received.length === 3);
-		assert.deepEqual(messages(), ["Ready for input", "Hello all.", "Only you."]);
+		assert.deepEqual(messages(), ["Ready for input"]);
 	});
 
 	it("isn't announced when a person stops it", async () => {
@@ -219,16 +225,88 @@ describe("a session's agent", () => {
 	});
 });
 
+/**
+ * What changes while the answer is being read. The session's worker is stopped as soon as the run has ended, before the
+ * notification is due, so that the read waits for it, and goes on only once the change is made.
+ */
+describe("an answer being read", () => {
+	const stopped = new Set<number>();
+	const goOn = () => {
+		for (const pid of stopped) process.kill(pid, "SIGCONT");
+		stopped.clear();
+	};
+	afterEach(goOn);
+
+	async function during(change: (workspace: WorkspaceId) => Promise<unknown>, workspace = pi): Promise<void> {
+		const garden = await session("Garden", ["Watered."], { workspace });
+		await send(garden, "1");
+		await eventually("the run's end", () =>
+			asServer(async (ctx) => {
+				const [facts] = await (await ctx.get(Things, {})).factsOf({ rows: [garden] }, ctx);
+				const summary = facts?.summary as SessionSummary | null | undefined;
+				return facts?.attention === "none" && (summary?.answeredAt ?? 0) > 0;
+			}),
+		);
+		const worker = (await t.workers(context))[sessionOf(garden)];
+		assert.ok(worker?.status === "running");
+		process.kill(worker.pid, "SIGSTOP");
+		stopped.add(worker.pid);
+		await pause(1_500);
+		assert.deepEqual(received, [], "the answer is still being read");
+		await change(garden);
+		goOn();
+		await eventually("the notification", () => received.length > 0);
+	}
+
+	const makePrivate = (workspace: WorkspaceId) =>
+		t.host.root(
+			async (ctx) => (await ctx.get(Workspace, { workspace })).setPrivate!({ private: true }, ctx),
+			context,
+			{
+				principal: me,
+			},
+		);
+
+	it("is said when nothing changes", async () => {
+		await during(async () => {});
+		assert.deepEqual(messages(), ["Watered."]);
+	});
+
+	it("isn't said when that is turned off meanwhile", async () => {
+		await during(() => holding(me, (ref, ctx) => ref.change!({ answer: false }, ctx)));
+		assert.deepEqual(messages(), ["Ready for input"]);
+	});
+
+	it("isn't said when the session is made Private meanwhile", async () => {
+		await during(makePrivate);
+		assert.deepEqual(messages(), ["Ready for input"]);
+	});
+
+	it("isn't said when the place it is in is made Private meanwhile", async () => {
+		await t.close(context);
+		await start([ROOT, TEST_MODEL_PROVIDER, TEST_PLACES]);
+		await configure();
+		const by = { kind: "person", person: me.person } as const;
+		const place = { kind: ids.kind("pi.test-places.place"), workspace: pi, name: "Home", input: {}, by };
+		const { workspace } = await asServer(async (ctx) => (await ctx.get(Things, {})).makeWorkspace(place, ctx));
+		await during(() => makePrivate(workspace), workspace);
+		assert.deepEqual(messages(), ["Ready for input"]);
+	});
+
+	it("isn't said when the session works again meanwhile", async () => {
+		await during((garden) => show(garden, true));
+		assert.deepEqual(messages(), ["Ready for input"]);
+	});
+
+	it("isn't waited for longer than a few seconds", async () => {
+		await during(() => eventually("the notification", () => received.length > 0));
+		assert.deepEqual(messages(), ["Ready for input"]);
+	});
+});
+
 it("follows every session that works as the plugin starts, however many", async () => {
 	await t.close(context);
 	await start([TEST_MODEL_PROVIDER]);
-	const show = (row: WorkspaceId, working: boolean) =>
-		asServer(async (ctx) => {
-			const run = working ? "busy" : "idle";
-			const summary = { run, busy: working ? 1 : 0, answeredAt: 0, main: ROOT_CONVERSATION };
-			const facts = { row, attention: working ? "working" : "none", summary } as const;
-			await setRowFacts(await ctx.get(Things, {}), SessionWorkspace, facts, ctx);
-		});
 	const sessions: WorkspaceId[] = [];
 	// More than a list's first page has.
 	for (let n = 1; n <= 60; n++) sessions.push(await session(`Session ${n}`));

@@ -2,16 +2,13 @@
 import {
 	CompactionEntry,
 	type Ctx,
-	callerKeyOf,
 	type PiRoamPrincipal,
 	sessionOf,
 	until,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { OwnerAccess, RolePersons } from "@earendil-works/pi-roam/v1/server";
-import { AgentConversation } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentConversation, type SessionSummary } from "@earendil-works/pi-roam/v1/sessions";
 import { BODY_MAX } from "./channels.ts";
 import { plainExcerpt } from "./plain-text.ts";
 
@@ -20,12 +17,17 @@ type Entry = Parameters<typeof CompactionEntry.is>[0];
 /** How many of a conversation's newest entries are read. Few follow an answer: a tool's output, a question's card. */
 const NEWEST = 10;
 
-/** The words of the last answer of the run that `entries` (newest last) end with; `undefined` or blank: it has none. */
-export function answerIn(entries: readonly Entry[]): string | undefined {
+/**
+ * The words of the last answer of the run that `entries` (newest last) end with; `undefined` or blank: it has none.
+ * `answeredAt`: when the session gave its newest final answer, as the run ended. A later one is a newer run's.
+ */
+export function answerIn(entries: readonly Entry[], answeredAt: number): string | undefined {
 	for (const entry of entries.toReversed()) {
 		const message = entry?.model?.[0];
-		// The words only, never the thinking.
 		if (message?.role === "assistant") {
+			const isFinal = !message.content.some(({ type }) => type === "toolCall");
+			if (isFinal && message.timestamp > answeredAt) return undefined;
+			// The words only, never the thinking.
 			return message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n\n");
 		}
 		// The run's input: an answer before it is an older run's. A summary of what came before is no input.
@@ -38,37 +40,29 @@ async function infoOf(workspace: WorkspaceId, root: Ctx<PiRoamPrincipal>) {
 	return until((await root.get(Workspace, { workspace })).info, () => true, root);
 }
 
-/**
- * Whether `session` is in a Private place that someone has a role in who isn't an owner of this Pi: it may be their own.
- * The nearest Private place counts, as it is what keeps others out.
- */
-async function isOthersPrivate(session: WorkspaceId, root: Ctx<PiRoamPrincipal>): Promise<boolean> {
+/** Whether `session` or a place it is in is Private now. */
+async function isPrivate(session: WorkspaceId, root: Ctx<PiRoamPrincipal>): Promise<boolean> {
 	for (let at: WorkspaceId | null = session; at !== null; ) {
 		const info: Awaited<ReturnType<typeof infoOf>> = await infoOf(at, root);
-		// The server is present everywhere.
-		if (!info.present) return true;
-		if (info.private) {
-			const { persons } = await root.get(RolePersons, { workspace: at });
-			for (const person of await until(persons, () => true, root)) {
-				const { owner } = await root.get(OwnerAccess, { callerKey: callerKeyOf({ kind: "person", person }) });
-				if (!(await until(owner, () => true, root))) return true;
-			}
-			return false;
-		}
+		// The server is present everywhere: only there it is told.
+		if (!info.present || info.private) return true;
 		at = info.parent;
 	}
 	return false;
 }
 
-/** What `session`'s main conversation `main` answered last, as plain text; none: no words, or not to be shown. */
+/**
+ * What `session` answered in the run that ended as `summary` says, as plain text; none: no words, or it is Private.
+ * Whether it is Private is read last, so that a change while the answer was read counts.
+ */
 export async function lastAnswer(
 	session: WorkspaceId,
-	main: ConversationKey,
+	{ main, answeredAt }: SessionSummary,
 	root: Ctx<PiRoamPrincipal>,
 ): Promise<string | undefined> {
-	if (await isOthersPrivate(session, root)) return undefined;
 	const conversation = await root.get(AgentConversation, { session: sessionOf(session), conversation: main });
 	// Cast: the items are Durable's entries, `unknown` on the wire.
 	const { items } = await conversation.entries!({ limit: NEWEST }, root);
-	return plainExcerpt(answerIn(items as Entry[]) ?? "", BODY_MAX) || undefined;
+	const answer = plainExcerpt(answerIn(items as Entry[], answeredAt) ?? "", BODY_MAX);
+	return answer === "" || (await isPrivate(session, root)) ? undefined : answer;
 }
