@@ -29,7 +29,14 @@ Desktop notifications are on once the plugin is installed. To change how you are
 - It covers every session in your Pi, also private ones and those of other people, and also the session you are looking at.
 - Anyone who knows an ntfy topic can read it, and on ntfy.sh the session names pass through that server. Topics that need a login aren't supported.
 - Only Admins of Global see and change these settings. Agents can't.
-- On macOS, notifications come from **Script Editor**. If none show, allow them for it in **System Settings → Notifications**.
+- A finished session has a green check, a failed one a red mark. On Linux they have your desktop's information and error icons, on ntfy ✅ and ❗. On Windows they have no picture.
 - On Linux, notifications need `notify-send`, and sounds `canberra-gtk-play` or `paplay`.
+
+### On macOS
+
+- Notifications come from **Pi**, a small app the plugin makes in Pi's cache folder with macOS's own tools. The first one makes macOS ask whether Pi may send notifications: choose **Allow**.
+- Until you do, or if you don't, they come from **Script Editor**, with its icon. To change that later, turn on **Pi** in **System Settings → Notifications**. macOS also takes it as a no when the Mac restarts before you answered.
+- A session's new notification replaces its last one.
+- A click on one brings the Pi Roam app forward, if you have it. It can't open the session.
 
 Adapted from my pi extension [`notify`](https://github.com/diegopetrucci/pi-extensions/tree/main/extensions/notify). Its terminal notifications and bell are left out, as Pi Roam doesn't run in a terminal.

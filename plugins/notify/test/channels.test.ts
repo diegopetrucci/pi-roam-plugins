@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { desktopCommand, isTopic } from "../channels.ts";
 
-const note = { title: `-n "it's" ’; rm $(x) \\`, body: "Ready for input" };
+const note = { id: "1", title: `-n "it's" ’; rm $(x) \\`, body: "Ready for input", failed: false };
 
 it("quotes the title for AppleScript", () => {
 	assert.deepEqual(desktopCommand("macos", note), [
@@ -15,6 +15,11 @@ it("quotes the title for AppleScript", () => {
 
 it("ends notify-send's options before the title", () => {
 	assert.deepEqual(desktopCommand("linux", note).slice(-3), ["--", note.title, note.body]);
+});
+
+it("gives a failure another icon on Linux", () => {
+	assert.ok(desktopCommand("linux", note).includes("--icon=dialog-information"));
+	assert.ok(desktopCommand("linux", { ...note, failed: true }).includes("--icon=dialog-error"));
 });
 
 it("doubles every quote PowerShell ends a text at", () => {

@@ -139,14 +139,22 @@ describe("a session's agent", () => {
 		await eventually("the notification", () => received.length > 0);
 		await pause(QUIET_MS);
 		assert.deepEqual(received, [
-			{ path: "/ntfy/", topic: "pi-test", title: "Garden “é”", message: "Ready for input" },
+			{
+				path: "/ntfy/",
+				topic: "pi-test",
+				title: "Garden “é”",
+				message: "Ready for input",
+				tags: ["white_check_mark"],
+			},
 		]);
 	});
 
 	it("is announced when it fails", async () => {
 		await send(await session("Broken"), "1");
 		await eventually("the notification", () => received.length > 0);
-		assert.match((received[0] as { message: string }).message, /^Failed/);
+		const { message, tags } = received[0] as { message: string; tags: string[] };
+		assert.match(message, /^Failed/);
+		assert.deepEqual(tags, ["exclamation"]);
 	});
 
 	it("isn't announced when a person stops it", async () => {
