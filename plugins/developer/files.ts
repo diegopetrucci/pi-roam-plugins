@@ -1,5 +1,6 @@
 // The developer's `write` and `edit`: the session's own, for files inside the working folder only.
 import { type Context, invalid, obj, str } from "@earendil-works/pi-roam/v1";
+import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
 import {
 	createCodingTools,
 	type ExecutionEnv,
@@ -20,8 +21,10 @@ function insideFolder(namespace: string, name: "write" | "edit"): CodeModeTool {
 		description: `${tool.description} Only inside the working folder.`,
 		structuredOutputSchema: obj({ output: str() }),
 		execute: async (args, api, context) => {
-			// The session's own, so that switching it off there holds here too.
-			const own = api.registry.tools().find((each) => each.tool.name === name)?.tool as ToolRegistration | undefined;
+			// The session's own, so that switching it off there holds here too. Not another plugin's of that name, which
+			// could write in a way that `limited` doesn't see.
+			const coding = api.registry.extension(CodingToolsKind.name)?.tools;
+			const own = coding?.find((each) => each.name === name) as ToolRegistration | undefined;
 			if (own === undefined) throw invalid("args", `${name} is switched off here`);
 			if (api.env === undefined) throw invalid("args", "this conversation works in no folder");
 			// Cast: these two answer when done, or throw.

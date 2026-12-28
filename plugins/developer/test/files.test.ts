@@ -22,10 +22,11 @@ let root: string;
 let folder: string;
 let outside: string;
 
-const session = createCodingTools().tools!.map((tool) => ({ tool }));
-const call = (tool: typeof write, args: object, cwd = folder, installed = session) =>
+const call = (tool: typeof write, args: object, cwd = folder, installed = createCodingTools().tools!) => {
+	const registry = { extension: (name: string) => (name === "pi.tools.coding" ? { tools: installed } : undefined) };
 	// Cast: the tools read only the environment and the session's tools.
-	tool!.execute(args, { env: new NodeExecutionEnv({ cwd }), registry: { tools: () => installed } } as never, context);
+	return tool!.execute(args, { env: new NodeExecutionEnv({ cwd }), registry } as never, context);
+};
 const change = { edits: [{ oldText: "one", newText: "two" }] };
 
 before(() => {

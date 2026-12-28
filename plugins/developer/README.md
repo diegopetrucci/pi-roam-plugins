@@ -22,7 +22,7 @@ The developer works in your session's folder, or in another one if you name it, 
 
 It can read files, write and edit them, and run **any command**, without asking you. It also has code mode and the tools of every connected MCP server.
 
-Its write and edit tools refuse files outside the working folder, also when a link leads there. If you've switched off Pi Roam's own write or edit tool for the session, the developer's is off too. **Commands and MCP tools have no such limit.** It is told to stay in the folder with those too, to leave your uncommitted changes alone, and not to commit, push or publish unless the task says so. Nothing enforces that, so check what it did.
+Its write and edit tools refuse files outside the working folder, also when a symbolic link leads there. (A hard link looks like any other file, so it isn't caught.) If you've switched off Pi Roam's own write or edit tool for the session, the developer's is off too. **Commands and MCP tools have no such limit.** It is told to stay in the folder with those too, to leave your uncommitted changes alone, and not to commit, push or publish unless the task says so. Nothing enforces that, so check what it did.
 
 ## Good to know
 
