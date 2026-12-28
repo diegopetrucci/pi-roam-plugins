@@ -184,13 +184,23 @@ export function macApp(folder: string, registerIt = register): Promise<string> {
 
 /** The apps with a process that took too long and still runs: no other is started beside it, or they would pile up. */
 const stuck = new Set<string>();
+/** Each app's last notification: the next one waits for its answer, so that at most one process gets stuck. */
+const turns = new Map<string, Promise<unknown>>();
 
 /**
  * Has `app` show `note`; answers whether it did. It throws when macOS may have the note and didn't say: sending it
  * another way could show it twice. The app is left running: it may be waiting for a person's permission.
  */
 export function showWith(app: string, note: Note, limitMs = LIMIT_MS): Promise<boolean> {
-	if (stuck.has(app)) return Promise.resolve(false);
+	const shown = (turns.get(app) ?? Promise.resolve()).then(() => !stuck.has(app) && start(app, note, limitMs));
+	turns.set(
+		app,
+		shown.catch(() => {}),
+	);
+	return shown;
+}
+
+function start(app: string, note: Note, limitMs: number): Promise<boolean> {
 	return new Promise((resolve, reject) => {
 		const { id, title, body, failed } = note;
 		const child = spawn(join(app, "Contents", "MacOS", "applet"), [], {

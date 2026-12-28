@@ -87,7 +87,13 @@ describe("the app's answer", { skip: process.platform === "win32" }, () => {
 
 	it("is that it isn't shown while one that took too long still runs: no other is started", async (t) => {
 		const app = await standIn(t, `echo $$ >> "\${0%/*}/pids"; exec sleep 60`);
-		await assert.rejects(showWith(app, note, 500), /didn't confirm/);
+		// At once: only the first is started, and the others wait for it.
+		const [slow, ...others] = await Promise.allSettled([1, 2, 3].map(() => showWith(app, note, 500)));
+		assert.equal(slow?.status, "rejected");
+		assert.deepEqual(
+			others,
+			[1, 2].map(() => ({ status: "fulfilled", value: false })),
+		);
 		const pids = async () => (await readFile(join(app, "Contents", "MacOS", "pids"), "utf8")).trim().split("\n");
 		const [first] = await pids();
 		try {
