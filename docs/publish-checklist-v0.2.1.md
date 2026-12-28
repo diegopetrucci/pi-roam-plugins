@@ -34,6 +34,8 @@ Observed 2026-12-28 on Node 26.15.1.
 
 ## Before the workflow
 
+After the prep PR is merged, its merge commit on `main` is tagged, and the GitHub release has the whole of `docs/github-release-v0.2.1.md` as its text:
+
 - [ ] Diego: once the release is tagged, add the trusted publishers of the five packages, and check on npmjs.com that each shows "Pending validation":
 
   ```bash
@@ -42,7 +44,7 @@ Observed 2026-12-28 on Node 26.15.1.
   done
   ```
 
-- [ ] merge nothing into `main` until the workflow has finished
+- [ ] after the prep PR, merge nothing into `main` until the workflow has finished
 
 ## Authorized trusted OIDC release actions
 
