@@ -66,7 +66,7 @@ const Rows = schedulerPlugin.table("rows", {
 	indexes: { by_next: ["nextAt", "schedule"] },
 });
 
-const nextOf = (plan: Plan): EpochMs => (plan.enabled ? nextRun(plan, epochNow()) : NO_TIME);
+const nextOf = (plan: Plan, after: EpochMs = epochNow()): EpochMs => (plan.enabled ? nextRun(plan, after) : NO_TIME);
 
 /** `plan` with each of its days once, in order. */
 const tidy = (plan: Plan): Plan => ({ ...plan, days: [...new Set(plan.days)].sort((a, b) => a - b) });
@@ -114,8 +114,11 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const row = await tx.get(rows, { schedule });
 					// Deleted while it ran.
 					if (row === undefined) return null;
-					const nextAt = row.nextAt === planned ? nextOf(row.plan) : row.nextAt;
-					tx.update(rows, { schedule }, { nextAt, lastAt: epochNow(), lastProblem: problem });
+					const now = epochNow();
+					// Always past `planned`, also when the computer's clock was set back during the run: planned again, the
+					// same time would never count as moved on, and the runner would wait for that forever.
+					const nextAt = row.nextAt === planned ? nextOf(row.plan, now > planned ? now : planned) : row.nextAt;
+					tx.update(rows, { schedule }, { nextAt, lastAt: now, lastProblem: problem });
 					return null;
 				}, ctx),
 			clear: ({ schedule }, ctx) =>
