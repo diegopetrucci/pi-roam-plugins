@@ -25,7 +25,7 @@ Desktop notifications are on once the plugin is installed. To change how you are
 ## Good to know
 
 - You are notified when a session's agent finishes or fails, once its subagents are done too. You aren't when you stop it.
-- A notification shows the session's name and "Ready for input", or why it failed. It never includes the conversation.
+- A notification shows the session's name and "Ready for input", or why it failed. A session can be named after the start of your first message, so that may show too. Nothing else of the conversation does.
 - It covers every session in your Pi, also private ones and those of other people, and also the session you are looking at.
 - Anyone who knows an ntfy topic can read it, and on ntfy.sh the session names pass through that server. Topics that need a login aren't supported.
 - Only Admins of Global see and change these settings. Agents can't.

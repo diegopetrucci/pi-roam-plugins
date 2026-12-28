@@ -55,10 +55,15 @@ Packages ship as TypeScript source, with no build step. `pi-roam-plugins` is the
 1. Run `npm run prepare-release -- --input <input.json> --write`. It updates the versions, changelogs and lockfile, and writes the release documents and checklist to `docs/`.
 2. Follow `docs/publish-checklist-v<version>.md`. It ends with the `publish.yml` workflow, which publishes through npm OIDC.
 
-The workflow can't create a package on npm. For each new package, before running the workflow, publish its first version by hand from a clean checkout of the release tag, then add the workflow as its trusted publisher:
+The workflow can't create a package on npm. For each new package, before running the workflow, publish its first version by hand from a clean checkout of the release tag:
 
 ```bash
 npm publish --ignore-scripts --access public --workspace <package>
+```
+
+Before the first release that the workflow publishes for a package, add the workflow as its trusted publisher. Do it right before that release, since npm drops a trusted publisher that isn't used within about two days:
+
+```bash
 npm trust github <package> --file publish.yml --repository diegopetrucci/pi-roam-plugins --environment npm-release --allow-publish
 ```
 

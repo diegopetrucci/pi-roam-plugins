@@ -1,3 +1,9 @@
 # Changelog
 
 Notable user-facing changes to this package are listed here, newest first.
+
+## [0.1.0] - 2026-12-28
+
+- First release. Your agent can hand one task to a subagent that implements it, runs the checks and reports.
+- It works in your session's folder, or in another one you name, on your session's model unless you name one.
+- Its write and edit tools refuse files outside that folder, except through a hard link, which they can't recognise. It can also run any command and use the tools of every connected MCP server, without asking you, and those have no such limit.
