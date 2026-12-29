@@ -56,6 +56,9 @@ it("saves the address on Save, a switch at once", async () => {
 	await waitFor(() => assert.ok(page.screen.queryByRole("switch", { name: /^Sound/, checked: true }) !== null));
 	assert.deepEqual(changes().slice(1), [{ sound: true }]);
 	assert.equal(field.value, "https://ntfy.example/x");
+	await page.user.click(page.screen.getByRole("switch", { name: /^Show the answer/, checked: true }));
+	await waitFor(() => assert.ok(page.screen.queryByRole("switch", { name: /^Show the answer/, checked: false })));
+	assert.deepEqual(changes().slice(2), [{ answer: false }]);
 });
 
 it("shows a whole address on a phone", async () => {

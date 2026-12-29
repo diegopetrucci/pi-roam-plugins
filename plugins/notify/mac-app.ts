@@ -188,11 +188,11 @@ const stuck = new Set<string>();
 const turns = new Map<string, Promise<unknown>>();
 
 /**
- * Has `app` show `note`; answers whether it did. It throws when macOS may have the note and didn't say: sending it
+ * Has `app` show `note`, asked for once it is its turn; answers whether it did. It throws when macOS may have the note and didn't say: sending it
  * another way could show it twice. The app is left running: it may be waiting for a person's permission.
  */
-export function showWith(app: string, note: Note, limitMs = LIMIT_MS): Promise<boolean> {
-	const shown = (turns.get(app) ?? Promise.resolve()).then(() => !stuck.has(app) && start(app, note, limitMs));
+export function showWith(app: string, note: () => Note, limitMs = LIMIT_MS): Promise<boolean> {
+	const shown = (turns.get(app) ?? Promise.resolve()).then(() => !stuck.has(app) && start(app, note(), limitMs));
 	turns.set(
 		app,
 		shown.catch(() => {}),
@@ -241,8 +241,8 @@ function start(app: string, note: Note, limitMs: number): Promise<boolean> {
 	});
 }
 
-/** Shows `note` through the app kept in `folder`; answers whether it did. The first time, macOS asks the person. */
-export async function showOnMac(folder: string, note: Note): Promise<boolean> {
+/** Shows `note`, asked for as it goes out, through the app kept in `folder`; answers whether it did. The first time, macOS asks the person. */
+export async function showOnMac(folder: string, note: () => Note): Promise<boolean> {
 	const app = await macApp(folder).catch(() => undefined);
 	return app !== undefined && (await showWith(app, note));
 }

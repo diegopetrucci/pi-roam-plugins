@@ -11,23 +11,26 @@ const FIELDS = {
 	sound: bool(),
 	/** An ntfy topic's address, `""` for none; the server checks it (`isTopic`). */
 	ntfy: str({ max: 500 }),
+	/** Whether a finished session's notification has the start of its agent's answer. */
+	answer: bool(),
 };
 
 export const Settings = obj(FIELDS);
 export type Settings = Static<typeof Settings>;
 
-export const FIRST_SETTINGS: Settings = { desktop: true, sound: false, ntfy: "" };
+export const FIRST_SETTINGS: Settings = { desktop: true, sound: false, ntfy: "", answer: true };
 
 /** The settings to change; the others stay. */
 export const SettingsChange = obj({
 	desktop: opt(FIELDS.desktop),
 	sound: opt(FIELDS.sound),
 	ntfy: opt(FIELDS.ntfy),
+	answer: opt(FIELDS.answer),
 });
 export type SettingsChange = Static<typeof SettingsChange>;
 
 export const SettingsKind = notifyPlugin.thing("settings", {
-	version: 1,
+	version: 2,
 	seed: { name: "Notifications", input: {} },
 	input: obj({}),
 	state: { settings: Settings },

@@ -1,7 +1,8 @@
-// What each way to notify runs: a session's name is anyone's text, so it must stay a text.
+// What each way to notify runs: a session's name and its agent's answer are anyone's text, so they must stay texts.
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { desktopCommand, isTopic } from "../channels.ts";
+import { BODY_MAX, desktopCommand, isTopic } from "../channels.ts";
+import { oneLine } from "../plain-text.ts";
 
 const note = { id: "1", title: `-n "it's" ’; rm $(x) \\`, body: "Ready for input", failed: false };
 
@@ -24,6 +25,25 @@ it("gives a failure another icon on Linux", () => {
 
 it("doubles every quote PowerShell ends a text at", () => {
 	assert.ok(desktopCommand("windows", note).at(-1)!.includes(`'-n "it''s" ’’; rm $(x) \\'`));
+});
+
+it("keeps an answer a text on every system", () => {
+	const body = oneLine(`--help "$(id)" 'x' ’\u0000\n\\n <b>&amp;</b> \u202Eexe`, BODY_MAX);
+	const hostile = { ...note, body };
+	assert.equal(body, `--help "$(id)" 'x' ’ \\n <b>&amp;</b> exe`);
+	assert.ok(
+		desktopCommand("macos", hostile)[2]!.startsWith(
+			String.raw`display notification "--help \"$(id)\" 'x' ’ \\n <b>&amp;</b> exe" with title "`,
+		),
+	);
+	// notify-send turns the escapes back, and the desktop the HTML.
+	assert.equal(
+		desktopCommand("linux", hostile).at(-1),
+		String.raw`--help "$(id)" 'x' ’ \\n &lt;b&gt;&amp;amp;&lt;/b&gt; exe`,
+	);
+	assert.ok(
+		desktopCommand("windows", hostile).at(-1)!.includes(String.raw`('--help "$(id)" ''x'' ’’ \n <b>&amp;</b> exe')`),
+	);
 });
 
 it("takes an ntfy topic's full address only", () => {

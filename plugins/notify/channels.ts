@@ -4,6 +4,7 @@ import { execFile } from "node:child_process";
 import { join } from "node:path";
 import type { Settings } from "./contract.ts";
 import { showOnMac } from "./mac-app.ts";
+import { oneLine } from "./plain-text.ts";
 
 export type Note = {
 	/** What it is about: on macOS a later one with the same id takes its place. */
@@ -22,14 +23,19 @@ const TOPIC = /^https?:\/\/[^\s/@?#]+(?:\/[^\s/@?#]+)*\/[A-Za-z0-9_-]{1,64}$/;
 /** Whether `address` is an ntfy topic's: a server's, then the topic's name. */
 export const isTopic = (address: string): boolean => TOPIC.test(address) && URL.canParse(address);
 
-/** `text` on one line, without control characters, and not too long for a notification. */
-function oneLine(text: string): string {
-	const line = text.replace(/[\s\p{Cc}]+/gu, " ").trim();
-	return line.length > 200 ? `${line.slice(0, 199).toWellFormed()}…` : line;
-}
+/**
+ * The most a notification says, in UTF-16 units: a phone shows its title on one line, and four lines of 40 to 55
+ * characters of its text. Nothing more is sent than is likely read.
+ */
+const TITLE_MAX = 80;
+export const BODY_MAX = 240;
 
 /** PowerShell ends a single-quoted text at a typographic quote too: each one is doubled. */
 const powershellText = (text: string): string => `'${text.replace(/['‘’‚‛]/g, "$&$&")}'`;
+
+/** notify-send reads backslash escapes in a body, and the desktop reads HTML in it: `text` stays as it is. */
+const notifySendBody = (text: string): string =>
+	text.replaceAll("\\", "\\\\").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
 const powershell = (script: string): Command => ["powershell.exe", "-NoProfile", "-Command", script];
 
@@ -46,7 +52,7 @@ function toastScript({ title, body }: Note): string {
 	].join("; ");
 }
 
-/** The command that shows `note` on `system`; on macOS, where the plugin's own app can't. A session's name is anyone's text: it never reaches a shell or a script unquoted. */
+/** The command that shows `note` on `system`; on macOS, where the plugin's own app can't. A session's name and its agent's answer are anyone's text: they never reach a shell or a script unquoted. */
 export function desktopCommand(system: System, note: Note): Command {
 	switch (system) {
 		case "macos":
@@ -63,7 +69,7 @@ export function desktopCommand(system: System, note: Note): Command {
 				`--icon=${note.failed ? "dialog-error" : "dialog-information"}`,
 				"--",
 				note.title,
-				note.body,
+				notifySendBody(note.body),
 			];
 		case "windows":
 			return powershell(toastScript(note));
@@ -101,11 +107,11 @@ function run([program, ...args]: Command): Promise<void> {
 	});
 }
 
-/** Shows `note` on this machine. `cacheDir` is Pi's: macOS's notification app is made there. */
-async function showOnDesktop(system: System, note: Note, cacheDir: string): Promise<void> {
+/** Shows `note`, asked for as it goes out, on this machine. `cacheDir` is Pi's: macOS's notification app is made there. */
+async function showOnDesktop(system: System, note: () => Note, cacheDir: string): Promise<void> {
 	// Not shown: the app couldn't be made, or the person hasn't allowed its notifications. Script Editor's may be.
 	if (system === "macos" && (await showOnMac(join(cacheDir, "notify"), note))) return;
-	await run(desktopCommand(system, note));
+	await run(desktopCommand(system, note()));
 }
 
 async function playSound(system: System): Promise<void> {
@@ -138,14 +144,20 @@ async function publish(address: string, note: Note): Promise<void> {
 	if (!response.ok) throw new Error(`ntfy answered ${response.status}`);
 }
 
-/** Sends a notification through everything that is on; answers what went wrong, one text per failure, and never throws. */
-export async function deliver(settings: Settings, given: Note, cacheDir: string): Promise<string[]> {
-	const note = { ...given, title: oneLine(given.title), body: oneLine(given.body) };
+/**
+ * Sends a notification through everything that is on; answers what went wrong, one text per failure, and never throws.
+ * Each way asks `given` for the note at the moment it sends it: what it says may change while it waits.
+ */
+export async function deliver(settings: Settings, given: () => Note, cacheDir: string): Promise<string[]> {
+	const note = (): Note => {
+		const { title, body, ...rest } = given();
+		return { ...rest, title: oneLine(title, TITLE_MAX) || "Pi", body: oneLine(body, BODY_MAX) };
+	};
 	const system = thisSystem();
 	const sent = await Promise.allSettled([
 		settings.desktop && showOnDesktop(system, note, cacheDir),
 		settings.sound && playSound(system),
-		settings.ntfy !== "" && publish(settings.ntfy, note),
+		settings.ntfy !== "" && publish(settings.ntfy, note()),
 	]);
 	return sent.flatMap((result) =>
 		result.status === "fulfilled"

@@ -12,6 +12,9 @@ export const messages = notifyPlugin.messages({
 		sound: "Sound",
 		ntfy: "ntfy topic",
 		ntfyWhere: "For your phone: the topic's full address. Leave it empty to turn this off.",
+		answer: "Show the answer",
+		answerWhere:
+			"The start of what the agent answered, instead of “Ready for input”. If you use ntfy, its server and anyone who knows the topic can read it.",
 		save: "Save",
 		test: "Send a test",
 		sent: "Sent.",
