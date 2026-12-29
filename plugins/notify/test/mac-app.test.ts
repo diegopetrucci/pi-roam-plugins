@@ -1,7 +1,7 @@
 // The app that shows notifications on macOS. It is really made, with the system's tools, but not registered, and never
 // run to show one: macOS would ask whoever sits at this Mac for permission. What it may answer comes from a stand-in.
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -26,7 +26,6 @@ it("is made once, with its own name and icon, and again when its files are gone"
 		}).trim();
 	assert.equal(read("CFBundleName"), "Pi");
 	assert.equal(read("CFBundleIdentifier"), "io.github.diegopetrucci.pi-roam-notify");
-	assert.equal(read("CFBundleVersion"), "2");
 	for (const name of ["applet.icns", "ready.png", "failed.png"]) {
 		assert.ok(statSync(join(app, "Contents", "Resources", name)).size > 0, name);
 	}
@@ -124,6 +123,17 @@ function show({ session, file }) {
 		});
 		assert.deepEqual([status, stdout], [0, "handled\nsent\n"]);
 		assert.equal(await readFile(file, "utf8"), "session-2");
+	});
+
+	it("has the same signature running as on the disk: macOS finds the app to open by it", async (t) => {
+		const { app } = await real(t, () => "function listen() {}\nfunction launched() { delay(5); }");
+		const child = spawn(join(app, "Contents", "MacOS", "CocoaApplet"), { stdio: "ignore" });
+		t.after(() => child.kill());
+		await pause(1_500);
+		const hash = (what: string) =>
+			/^CDHash=.+$/m.exec(spawnSync("codesign", ["-dvvv", what], { encoding: "utf8" }).stderr)?.[0];
+		assert.ok(hash(app));
+		assert.equal(hash(`+${child.pid}`), hash(app));
 	});
 
 	it("ends by itself when its script is broken", async (t) => {

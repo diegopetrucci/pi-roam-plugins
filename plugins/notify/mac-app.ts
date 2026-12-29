@@ -243,8 +243,6 @@ const INFO = {
 	CFBundleInfoDictionaryVersion: "6.0",
 	CFBundleName: "Pi",
 	CFBundlePackageType: "APPL",
-	// More with each change of what the app does. Two Pis on one Mac may each have a copy, and macOS prefers the highest.
-	CFBundleVersion: "2",
 	// Not in the Dock.
 	LSUIElement: true,
 	NSMainNibFile: "MainMenu",
@@ -262,6 +260,18 @@ const tool = (program: string, ...args: string[]) => execute(program, args, { ti
 type Register = (app: string) => Promise<unknown>;
 const register: Register = (app) => tool("osascript", "-l", "JavaScript", "-e", REGISTER, app);
 
+/**
+ * Copies the template's program to `to`. After a click macOS opens the app whose signature is that of the process which
+ * sent the notification, also when several Pis have one. On Apple silicon the program comes in several variants, each with a signature, and macOS may
+ * run one and compare another: only the one that every such Mac runs is kept.
+ */
+async function copyExecutable(to: string): Promise<void> {
+	const from = join(TEMPLATE, "MacOS", EXECUTABLE);
+	if (process.arch === "arm64") await tool("ditto", "--arch", "arm64e", from, to);
+	// ditto writes nothing when there is no such variant.
+	if (!existsSync(to)) await cp(from, to);
+}
+
 /** Makes the app in `folder`, unless this version is there; answers its path. */
 async function make(folder: string, register: Register): Promise<string> {
 	const app = join(folder, "Pi.app");
@@ -274,9 +284,8 @@ async function make(folder: string, register: Register): Promise<string> {
 		const fresh = join(work, "Pi.app");
 		const resources = join(fresh, "Contents", "Resources");
 		await mkdir(resources, { recursive: true });
-		for (const part of [`MacOS/${EXECUTABLE}`, "Resources/Base.lproj"]) {
-			await cp(join(TEMPLATE, part), join(fresh, "Contents", part), { recursive: true });
-		}
+		await cp(join(TEMPLATE, "Resources", "Base.lproj"), join(resources, "Base.lproj"), { recursive: true });
+		await copyExecutable(join(fresh, "Contents", "MacOS", EXECUTABLE));
 		const plist = join(fresh, "Contents", "Info.plist");
 		await writeFile(plist, JSON.stringify(INFO));
 		await tool("plutil", "-convert", "xml1", plist);
