@@ -1,3 +1,5 @@
+**Not published to npm. Use [v0.3.1](https://github.com/diegopetrucci/pi-roam-plugins/releases/tag/v0.3.1) instead:** with v0.3.0, a click on a macOS notification could raise a security alert.
+
 Notifications now show the start of the agent's answer, and on macOS they have Pi's icon. `scheduler` has a fix.
 
 ## Before you update

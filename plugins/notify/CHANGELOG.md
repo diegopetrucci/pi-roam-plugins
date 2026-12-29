@@ -2,6 +2,11 @@
 
 Notable user-facing changes to this package are listed here, newest first.
 
+## [0.2.1] - 2026-12-29
+
+- Fixed: on macOS, a click on a notification could make macOS show an alert that "Pi.app" was prevented from modifying apps on your Mac. If you then allowed **Pi** under **Privacy & Security → App Management**, you can turn that off again. Leave **Notifications** on.
+- 0.2.0 was never published to npm. Coming from 0.1.1, read its changes below too: notifications now show the start of the agent's answer, also through ntfy.
+
 ## [0.2.0] - 2026-12-29
 
 - **Notifications now show the start of the agent's last answer, for everyone**, instead of "Ready for input". This is on after the update, also if you already use an ntfy topic: the start of each answer then goes through the topic's server, such as ntfy.sh, and the server and anyone who knows the topic can read it. To stop this, turn off **Show the answer** in **Notifications**, in Global's things.

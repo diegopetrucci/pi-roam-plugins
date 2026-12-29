@@ -2,6 +2,11 @@
 
 Notable user-facing changes to this package are listed here, newest first.
 
+## [0.3.1] - 2026-12-29
+
+- [`notify`](./plugins/notify) 0.2.1: on macOS, a click on a notification no longer makes macOS show an alert that "Pi.app" was prevented from modifying apps on your Mac.
+- 0.3.0 was never published to npm. Coming from 0.2.1, read its changes below too: `notify` now shows the start of the agent's answer, also through ntfy, and makes a small app on macOS.
+
 ## [0.3.0] - 2026-12-29
 
 - [`notify`](./plugins/notify) 0.2.0: **notifications now show the start of the agent's last answer, for everyone.** This is on after the update, also if you already use an ntfy topic: the ntfy server and anyone who knows the topic can then read the start of each answer. To stop this, turn off **Show the answer** in **Notifications**, in Global's things. A Private session never shows its answer.
