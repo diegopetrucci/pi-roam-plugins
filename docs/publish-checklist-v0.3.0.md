@@ -1,5 +1,18 @@
 # Publish checklist — v0.3.0
 
+## Status and scope
+
+**Prepared, not released.** Nothing is merged, tagged or published. The steps under "Before tagging" are open.
+
+7 packages. Public title: **The agent's answer in your notifications**.
+
+- `pi-roam-notify` 0.2.0: new behavior (#18, #20, #22), so a minor version.
+- `pi-roam-scheduler` 0.1.2: a fix (#21).
+- `pi-roam-plugins` 0.3.0: the collection, a minor version as `notify`'s.
+- `pi-roam-code-reviewer`, `pi-roam-contrarian`, `pi-roam-developer` and `pi-roam-oracle` 0.1.2: no change to what they do. #19 raised the Pi Roam version in their `package.json`'s `devDependencies`, so their packages differ from 0.1.1 on npm, and `prepare-release` refuses to leave a changed package out.
+
+All 7 packages exist on npm and have a trusted publisher that has been used, so nothing is published by hand.
+
 ## Target package versions
 
 - [ ] `pi-roam-code-reviewer@0.1.2`
@@ -12,13 +25,39 @@
 
 ## Validation evidence
 
-- [ ] record completed checks here
-- [ ] replace changelog placeholders in each package CHANGELOG.md
-- [ ] confirm no staged files
+- [x] `prepare-release --write` selected 7 packages; a dry-run after it reports changelog action `keep` for all 7 and 4 documents preserved.
+- [x] Changelog placeholders replaced in all 7 CHANGELOG.md files, and the notes checked against the merged code.
+- [x] `npm run ci` passed: 229 tests, 0 failed.
+- [x] Contributor audit of `v0.2.1..HEAD` passed on the release branch (no external contributors).
+- [x] Update from v0.2.1 in a throwaway Pi on Pi Roam 1.12.0, by changing the git source's tag in `pi.json` to this branch, with scripted models. The desktop channel was off, and a local stand-in received what goes to ntfy:
+  - all six plugins loaded at their new versions;
+  - the settings were kept (desktop off, the made-up ntfy topic), and **Show the answer** was on;
+  - the same session's notification said "Ready for input" before the update and the start of the answer after it, a Private session's "Ready for input", and with **Show the answer** off "Ready for input" again;
+  - a schedule made before the update kept its plan, and its prompt was sent by hand.
+- [ ] GitHub CI passed on the release PR.
+
+Observed 2026-12-29 on Node 26.15.1.
+
+## Before tagging
+
+Nobody has seen a notification from the macOS app yet, and none has been tried on a real phone, Linux or Windows.
+
+- [ ] Diego: on his Mac, choose **Allow** for "Pi", then look at the notifications (left open by [#18](https://github.com/diegopetrucci/pi-roam-plugins/pull/18)):
+  - [ ] how they look, with Pi's icon and the start of an answer
+  - [ ] the green check and the red mark, also on the second and third notification
+  - [ ] a click brings the Pi Roam app forward
+  - [ ] the permission stays when an update rebuilds the app
+- [ ] Diego: decide whether the release waits for a look on a real phone, Linux or Windows
+- [ ] if a fix is merged first: merge `main` into the release branch and run `npm run ci` again. Amend `plugins/notify/CHANGELOG.md`, `CHANGELOG.md`, `docs/release-notes-v0.3.0.md` and `docs/github-release-v0.3.0.md` where what they say changes. The versions stay, unless the fix changes a package that isn't listed above
+- [ ] set the date in the newest entry of the 7 CHANGELOG.md files to the day of the release
+- [ ] Diego: approve the release PR and merge it
+- [ ] Diego: approve the tag and the GitHub release. The merge commit on `main` is tagged, and the GitHub release has the whole of `docs/github-release-v0.3.0.md` as its text
+- [ ] Diego: approve the dispatch of `publish.yml`
+- [ ] after the prep PR, merge nothing into `main` until the workflow has finished
 
 ## Agent-safe follow-up actions
 
-- [ ] run `npm run release:contributors -- --from v0.2.1 --to HEAD "docs/github-release-v0.3.0.md"` and fix any missing credits before committing and tagging
+- [x] run `npm run release:contributors -- --from v0.2.1 --to HEAD "docs/github-release-v0.3.0.md"` and fix any missing credits before committing and tagging
 - [ ] obtain explicit user approval before any commit-creating command, then commit release prep changes outside this tool
 - [ ] tag the release outside this tool
 - [ ] push the branch and tag outside this tool
