@@ -187,6 +187,8 @@ function run([path]) {
 const PLIST: readonly (readonly [key: string, type: string, value: string])[] = [
 	["CFBundleIdentifier", "-string", BUNDLE_ID],
 	["CFBundleName", "-string", "Pi"],
+	// More with each change of what the app does. Two Pis on one Mac may each have a copy, and macOS prefers the highest.
+	["CFBundleVersion", "-string", "2"],
 	// Not in the Dock.
 	["LSUIElement", "-bool", "true"],
 ];

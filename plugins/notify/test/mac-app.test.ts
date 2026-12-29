@@ -26,6 +26,7 @@ it("is made once, with its own name and icon, and again when its files are gone"
 		}).trim();
 	assert.equal(read("CFBundleName"), "Pi");
 	assert.equal(read("CFBundleIdentifier"), "io.github.diegopetrucci.pi-roam-notify");
+	assert.equal(read("CFBundleVersion"), "2");
 	for (const name of ["applet.icns", "ready.png", "failed.png"]) {
 		assert.ok(statSync(join(app, "Contents", "Resources", name)).size > 0, name);
 	}
