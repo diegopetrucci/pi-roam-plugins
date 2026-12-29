@@ -45,7 +45,7 @@ const BADGES = {
 	failed: badge("#ff3b30", "M12 6.5v6.5M12 17v.01"),
 };
 
-/** How many of a session's notifications stay in Notification Center: its newest. */
+/** About how many of a session's notifications stay in Notification Center: its newest. */
 const KEPT = 5;
 
 // JavaScript for Automation. With a note in PI_NOTIFY it shows it, and writes a line: `sent`, or why it isn't shown:
@@ -112,7 +112,8 @@ function show(note) {
 	say(error === undefined || error.isNil() ? "sent" : "failed: " + error.localizedDescription.js);
 }
 
-// Makes room for another one of the session: one that is busy for days would leave one after each answer.
+// Makes room for another one of the session: one that is busy for days would leave one after each answer. macOS may not
+// list the last few yet: a short burst stays over the limit until the next one.
 function removeOld(center, session) {
 	const delivered = answerOf(3000, (done) => center.getDeliveredNotificationsWithCompletionHandler(done))[0];
 	const those = [];

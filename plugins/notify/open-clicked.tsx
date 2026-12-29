@@ -1,6 +1,6 @@
 // After a click on a notification, the page shown in the Pi Roam app on this Mac goes to its session, as a link in the
-// page does. Leaving a page loses what was typed in it, but for a message to an agent, which is kept as a draft: a page
-// with anything else to fill in stays, and offers to go.
+// page does. Leaving a page can lose what was typed in it. So only one known to lose nothing moves by itself, home or a
+// conversation with nothing else open; any other stays, and offers to go.
 import { Notice } from "@earendil-works/elanor-react";
 import { isLoopback, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { useAction, useHeld, useLinks, useMessages, useRegistry, useScreenId } from "@earendil-works/pi-roam/v1/web";
@@ -9,15 +9,38 @@ import { useEffect, useRef, useState } from "react";
 import { ClickedSession } from "./contract.ts";
 import { messages } from "./messages.ts";
 
-/** Longer than the server takes to answer. After that the person may be doing something else. */
+/** Longer than the server takes to answer and a page to open. After that the person may be doing something else. */
 const ANSWER_MS = 3_000;
 
-const TO_FILL_IN =
-	'input, textarea, select, iframe, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="alertdialog"]';
+/** A workspace's address, with no thing in it, no settings and no part of an app. */
+const WORKSPACE = /^\/w(?:\/[0-9a-f-]{36})+$/;
+/** What draws a session's conversation there. */
+const CONVERSATIONS = ["app=pi.coding.app", "view=pi.transcript.session"];
+/** The message to an agent, with its text field. Pi Roam keeps what is typed there as a draft. */
+const COMPOSER = "[data-composer]";
+const OTHER_PARTS =
+	'input, textarea, select, iframe, [contenteditable]:not([contenteditable="false"]), dialog[open], [role="dialog"], [role="alertdialog"]';
 
-/** Whether the page has nothing to fill in but messages to agents. */
-const onlyMessages = (): boolean =>
-	[...document.querySelectorAll(TO_FILL_IN)].every((field) => field.closest("[data-composer]") !== null);
+/** Whether `element` is a field or a dialog, or keeps its inside to itself, as a code editor does. */
+const isOtherPart = (element: Element): boolean =>
+	element.matches(OTHER_PARTS) || element.shadowRoot !== null || element.localName.includes("-");
+
+/** What the page shows, by its address: anything it doesn't know is `other`. */
+function shown(): "home" | "conversation" | "other" {
+	const { pathname, search } = location;
+	const by = search.slice(1);
+	if (pathname === "/") return by === "" || by === "app=pi.home.app" ? "home" : "other";
+	return WORKSPACE.test(pathname) && CONVERSATIONS.includes(by) ? "conversation" : "other";
+}
+
+const hasComposer = (): boolean => document.querySelector(COMPOSER) !== null;
+
+/** Whether the page shows home or a conversation, with nothing beside it that could hold a person's work. */
+const isSafeToLeave = (): boolean =>
+	(shown() === "home" || (shown() === "conversation" && hasComposer())) &&
+	[...document.body.querySelectorAll("*")].every(
+		(element) => !isOtherPart(element) || element.closest(COMPOSER) !== null,
+	);
 
 /** For the page's whole life, wherever it is. A browser's page, a phone's and another computer's never move. */
 export function OpenClicked() {
@@ -33,9 +56,9 @@ function Following() {
 	const links = useLinks();
 	const { t } = useMessages(messages);
 	const screen = useScreenId();
-	const shown = useRef(screen);
+	const screenNow = useRef(screen);
 	useEffect(() => {
-		shown.current = screen;
+		screenNow.current = screen;
 	}, [screen]);
 	const [offered, offer] = useState<WorkspaceId>();
 	useEffect(() => {
@@ -43,12 +66,17 @@ function Following() {
 		// The app comes forward with the click, before or after this: the window in front goes there, no other.
 		const open = async () => {
 			if (!document.hasFocus()) return;
-			const before = shown.current;
+			const before = screenNow.current;
 			const asked = performance.now();
 			const taken = await overlap((ctx) => held.plain.take(click, ctx));
 			if (taken.kind !== "done" || !taken.value) return;
-			const here = document.hasFocus() && shown.current === before && performance.now() - asked < ANSWER_MS;
-			if (here && onlyMessages()) {
+			const isStillHere = () =>
+				document.hasFocus() && screenNow.current === before && performance.now() - asked < ANSWER_MS;
+			// A conversation that just opened, as after the click opened the app.
+			while (isStillHere() && shown() === "conversation" && !hasComposer()) {
+				await new Promise((done) => setTimeout(done, 50));
+			}
+			if (isStillHere() && isSafeToLeave()) {
 				offer(undefined);
 				links.open({ kind: "workspace", workspace: click.session });
 			} else offer(click.session);

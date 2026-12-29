@@ -43,12 +43,12 @@ To keep answers out of both, turn off **Show the answer** in **Notifications**. 
 ### Opening the session
 
 - **On your phone**, a tap opens the session in the browser, if your Pi has a **Public address** (in Global's things) or remote access through Radius. Your phone must be able to reach that address, and you still need to be signed in to Pi there: the link signs nobody in. Without such an address, a tap opens the ntfy app.
-- **On a Mac**, a click brings the Pi Roam app forward and opens the session in the window in front. No other window opens, and Back returns to where you were. A message you haven't sent to an agent stays as a draft. On a page with anything else to fill in, such as settings, nothing moves: a notice there offers to open the session. This is for the Pi's owner, in the Pi Roam app on the computer Pi runs on, and only for notifications from [**Pi**](#on-macos).
+- **On a Mac**, a click brings the Pi Roam app forward and opens the session in the window in front. No other window opens, and Back returns to where you were. A message you haven't sent to an agent stays as a draft. This happens when the window shows Home or a conversation, with nothing else open beside it that you could type in. Any other page stays, so that nothing you typed is lost: a notice there offers to open the session. This is for the Pi's owner, in the Pi Roam app on the computer Pi runs on, and only for notifications from [**Pi**](#on-macos).
 - If the session is archived or deleted, a click only brings the app forward. It does the same when the window in front shows another Pi.
 
 ### Groups
 
-- **On a Mac**, Notification Center groups notifications by session, and keeps a session's five newest. This needs **Notification grouping** at **Automatic**, for **Pi** in **System Settings → Notifications**: **By Application** puts all of them in one group.
+- **On a Mac**, Notification Center groups notifications by session, and keeps about five of each session's newest. After several in quick succession there may be a few more, until the next one arrives. This needs **Notification grouping** at **Automatic**, for **Pi** in **System Settings → Notifications**: **By Application** puts all of them in one group.
 - **On an iPhone**, all of a topic's notifications are one group. The ntfy app decides that.
 
 ## Good to know

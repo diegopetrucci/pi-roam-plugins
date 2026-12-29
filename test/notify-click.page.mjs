@@ -2,7 +2,6 @@
 // finds the channel an app gives it, and the file is the one the notification's own app leaves.
 import assert from "node:assert/strict";
 import { mkdir, rename, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
@@ -83,22 +82,37 @@ test("the page goes to the session of a clicked notification, and keeps what is 
   assert.deepEqual(page.browser.errors, []);
 });
 
-test("a page with something else to fill in stays, and offers to go", async (t) => {
+const fields = {
+  "a text field": `const field = document.createElement("textarea");`,
+  "an editor of its own": `const field = document.createElement("div");
+    field.attachShadow({ mode: "open" }).append(document.createElement("textarea"));`,
+  "a custom element": `const field = document.createElement("some-editor");`,
+  "an open dialog": `const field = document.createElement("dialog"); field.open = true;`,
+};
+for (const [what, make] of Object.entries(fields))
+  test(`a page with ${what} stays, and offers to go`, async (t) => {
+    const { page, garden, kitchen, click, at } = await opened(t, { inApp: true });
+    const has = (text) => `document.body.innerText.includes(${JSON.stringify(text)})`;
+    const offered = has("Open the session of the notification you clicked?");
+    const button = `[...document.querySelectorAll("button")].find((each) => each.textContent === "Open")`;
+    await page.browser.evaluate(`{ ${make} document.querySelector("main, body").append(field); }`);
+    await click(kitchen);
+    await page.browser.wait(offered);
+    assert.ok((await at()).endsWith(garden));
+    await page.browser.evaluate(`${button}.click()`);
+    await page.browser.wait(`location.pathname.endsWith("/${kitchen}")`);
+    await page.browser.wait(`!(${offered})`);
+    assert.deepEqual(page.browser.errors, []);
+  });
+
+test("settings stay, and offer to go", async (t) => {
   const { page, garden, kitchen, click, at } = await opened(t, { inApp: true });
-  const has = (text) => `document.body.innerText.includes(${JSON.stringify(text)})`;
-  const offered = has("Open the session of the notification you clicked?");
-  const button = `[...document.querySelectorAll("button")].find((each) => each.textContent === "Open")`;
-  await page.browser.evaluate(
-    `document.querySelector("main, body").append(document.createElement("textarea"))`,
-  );
+  await page.open(`/at/w/${garden}/settings`);
+  await page.browser.wait(`location.pathname.startsWith("/w/")`);
+  const before = await at();
   await click(kitchen);
-  await page.browser.wait(offered);
-  assert.ok((await at()).endsWith(garden));
-  await page.browser.screenshot(path.join(tmpdir(), "notify-offer.png"));
-  await page.browser.evaluate(`${button}.click()`);
-  await page.browser.wait(`location.pathname.endsWith("/${kitchen}")`);
-  await page.browser.wait(`!(${offered})`);
-  assert.deepEqual(page.browser.errors, []);
+  await page.browser.wait(`document.body.innerText.includes("notification you clicked")`);
+  assert.equal(await at(), before);
 });
 
 test("the page stays when another window comes to the front while it asks", async (t) => {
@@ -123,7 +137,7 @@ test("the page opened by the click goes there too, and one click moves it once",
   // The app had no window: the click is there before the page.
   await page.browser.open("about:blank");
   await click(kitchen);
-  await page.open("/");
+  await page.open(`/at/w/${garden}`);
   await page.browser.wait(`location.pathname.endsWith("/${kitchen}")`);
   await page.open(`/at/w/${garden}`);
   await page.browser.wait(`location.pathname.endsWith("/${garden}")`);
