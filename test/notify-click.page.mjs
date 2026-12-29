@@ -2,6 +2,7 @@
 // finds the channel an app gives it, and the file is the one the notification's own app leaves.
 import assert from "node:assert/strict";
 import { mkdir, rename, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { setTimeout as pause } from "node:timers/promises";
@@ -80,6 +81,41 @@ test("the page goes to the session of a clicked notification, and keeps what is 
   }
   assert.deepEqual(page.server.errors, []);
   assert.deepEqual(page.browser.errors, []);
+});
+
+test("a page with something else to fill in stays, and offers to go", async (t) => {
+  const { page, garden, kitchen, click, at } = await opened(t, { inApp: true });
+  const has = (text) => `document.body.innerText.includes(${JSON.stringify(text)})`;
+  const offered = has("Open the session of the notification you clicked?");
+  const button = `[...document.querySelectorAll("button")].find((each) => each.textContent === "Open")`;
+  await page.browser.evaluate(
+    `document.querySelector("main, body").append(document.createElement("textarea"))`,
+  );
+  await click(kitchen);
+  await page.browser.wait(offered);
+  assert.ok((await at()).endsWith(garden));
+  await page.browser.screenshot(path.join(tmpdir(), "notify-offer.png"));
+  await page.browser.evaluate(`${button}.click()`);
+  await page.browser.wait(`location.pathname.endsWith("/${kitchen}")`);
+  await page.browser.wait(`!(${offered})`);
+  assert.deepEqual(page.browser.errors, []);
+});
+
+test("the page stays when another window comes to the front while it asks", async (t) => {
+  const { page, garden, kitchen, click, at } = await opened(t, { inApp: true });
+  // Focused when it asks, no longer when the answer is there.
+  await page.browser.evaluate("let asked = 0; document.hasFocus = () => asked++ === 0;");
+  await click(kitchen);
+  await page.browser.wait(`document.body.innerText.includes("notification you clicked")`);
+  assert.ok((await at()).endsWith(garden));
+});
+
+test("home goes there too", async (t) => {
+  const { page, kitchen, click } = await opened(t, { inApp: true });
+  await page.open("/");
+  await page.browser.wait(`document.body.innerText.includes(${JSON.stringify(page.as.name)})`);
+  await click(kitchen);
+  await page.browser.wait(`location.pathname.endsWith("/${kitchen}")`);
 });
 
 test("the page opened by the click goes there too, and one click moves it once", async (t) => {

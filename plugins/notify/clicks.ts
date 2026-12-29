@@ -2,7 +2,7 @@
 // file, and the page that shows Pi in the Pi Roam app moves to that session (`open-clicked.tsx`).
 import { randomUUID } from "node:crypto";
 import { watch } from "node:fs";
-import { mkdir, readFile, rm, stat } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import {
 	bool,
@@ -31,52 +31,61 @@ const Clicks = notifyPlugin.local("clicks", {
 	members: { click: union([Click, nul()]), take: method(Click, bool()) },
 });
 
-/** The session named in `file`, which goes; none in one left too long ago, or that names none. */
-async function clickIn(file: string): Promise<WorkspaceId | undefined> {
+type Left = { readonly session: WorkspaceId; readonly until: number };
+
+/** Takes the click left in `file`; none when it names no session, or was left too long ago. One call at a time. */
+async function takeFrom(file: string): Promise<Left | undefined> {
+	// Moved away first: a click left meanwhile makes a file of its own, which the next call takes.
+	const taken = `${file}-taken`;
 	try {
-		const { mtimeMs } = await stat(file);
-		const text = await readFile(file, "utf8");
-		await rm(file);
-		const fresh = Date.now() - mtimeMs < CLICK_MS;
-		return fresh && checkValue(WorkspaceId, text) === undefined ? (text as WorkspaceId) : undefined;
+		await rename(file, taken);
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
 		throw error;
 	}
+	const { mtimeMs } = await stat(taken);
+	const text = await readFile(taken, "utf8");
+	await rm(taken);
+	const until = mtimeMs + CLICK_MS;
+	// One from the future is there after the clock was set back. A file's time may be a little ahead of the clock's.
+	if (Date.now() > until || mtimeMs > Date.now() + 1_000) return undefined;
+	return checkValue(WorkspaceId, text) === undefined ? { session: text as WorkspaceId, until } : undefined;
 }
 
 export function serveClicks(host: FacetHost<PiRoamPrincipal>): void {
 	// It keeps a click until a page takes it: the click may be what opens the app, and the page asks later.
 	host.serve(Clicks, (_params, self) => {
 		const click = self.writable<Click | null>(null);
+		/** When the click ends. */
+		let until = 0;
 		const things = self.get(Things, {});
 		const runtime = self.registry(ServerRuntime);
 		self.onLive(async (ctx) => {
 			const folder = appFolder(runtime.value.cacheDir);
 			const read = async () => {
-				const session = await clickIn(join(folder, CLICKED));
-				if (session === undefined) return;
+				const left = await takeFrom(join(folder, CLICKED));
+				if (left === undefined) return;
 				// None: archived or removed. The app has come forward, which is all there is to do.
-				if ((await things.factsOf({ rows: [session] }, ctx))[0] === undefined) return;
-				const now = { id: randomUUID(), session };
-				click.set(now);
-				await sleep(CLICK_MS, ctx);
-				if (click.value === now) click.set(null);
+				if ((await things.factsOf({ rows: [left.session] }, ctx))[0] === undefined) return;
+				until = left.until;
+				click.set({ id: randomUUID(), session: left.session });
 			};
-			const readOrReport = () =>
-				read().catch((error: unknown) => {
+			let reading = Promise.resolve();
+			const readNext = () => {
+				reading = reading.then(read).catch((error: unknown) => {
 					if (ctx.abortSignal?.aborted !== true) reportError("notify: a click wasn't followed", error, ctx);
 				});
+			};
 			await mkdir(folder, { recursive: true });
 			const watcher = watch(folder, (_event, name) => {
-				if (name === CLICKED) void readOrReport();
+				if (name === CLICKED) readNext();
 			});
 			watcher.on("error", (error) => reportError("notify: clicks aren't followed", error, ctx));
 			try {
+				readNext();
 				// Once more a little later: macOS starts to watch only after `watch` returned.
-				void readOrReport();
 				await sleep(1_000, ctx);
-				void readOrReport();
+				readNext();
 				await untilAborted(ctx);
 			} finally {
 				watcher.close();
@@ -87,7 +96,7 @@ export function serveClicks(host: FacetHost<PiRoamPrincipal>): void {
 			take: async ({ id }) => {
 				if (click.value?.id !== id) return false;
 				click.set(null);
-				return true;
+				return Date.now() <= until;
 			},
 		};
 	});

@@ -134,8 +134,10 @@ function clicked() {
 		methods: {
 			"userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:": {
 				types: ["void", ["id", "id", "id"]],
-				implementation: (_center, response) => {
+				implementation: (_center, response, done) => {
 					info = response.notification.request.content.userInfo;
+					// Calls it: a block takes a message of this name.
+					done.invoke;
 				},
 			},
 		},
