@@ -92,15 +92,20 @@ function show(note) {
 	say(error === undefined || error.isNil() ? "sent" : "failed: " + error.localizedDescription.js);
 }
 
+function bringForward() {
+	const workspace = $.NSWorkspace.sharedWorkspace;
+	const app = workspace.URLForApplicationWithBundleIdentifier("com.earendil.pi-roam");
+	if (app.isNil()) return;
+	// Not openURL: macOS takes an app opened as a file for one that is about to be changed, and warns of it.
+	const how = $.NSWorkspaceOpenConfiguration.configuration;
+	answerOf(5000, (done) => workspace.openApplicationAtURLConfigurationCompletionHandler(app, how, done));
+}
+
 function run() {
 	const note = $.NSProcessInfo.processInfo.environment.objectForKey("PI_NOTIFY");
-	if (note.isNil()) {
-		const app = $.NSWorkspace.sharedWorkspace.URLForApplicationWithBundleIdentifier("com.earendil.pi-roam");
-		if (!app.isNil()) $.NSWorkspace.sharedWorkspace.openURL(app);
-		return;
-	}
 	try {
-		show(JSON.parse(note.js));
+		if (note.isNil()) bringForward();
+		else show(JSON.parse(note.js));
 	} catch {
 		// Ends without an answer. An error left uncaught opens a window.
 	}
