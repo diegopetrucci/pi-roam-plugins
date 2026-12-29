@@ -2,7 +2,7 @@
 
 ## Status and scope
 
-**Prepared, not released.** Nothing is merged, tagged or published. The steps under "Before tagging" are open.
+**Approved by Diego on 2026-12-29, not published yet.** The unticked steps below are the ones still to do.
 
 7 packages. Public title: **The agent's answer in your notifications**.
 
@@ -40,7 +40,7 @@ Observed 2026-12-29 on Node 26.15.1.
 
 ## Before tagging
 
-The macOS app works according to macOS's log, but Diego hasn't said yet how its notifications look. None has been tried on a real phone, Linux or Windows.
+Diego has seen the notifications on his Mac. Not tried: Linux, Windows, and a real phone with an answer's text.
 
 Left open by [#18](https://github.com/diegopetrucci/pi-roam-plugins/pull/18), and checked on Diego's Mac on 2026-12-29 through macOS's log, not by eye:
 
@@ -48,22 +48,25 @@ Left open by [#18](https://github.com/diegopetrucci/pi-roam-plugins/pull/18), an
 - [x] the permission stayed when the app was rebuilt, on `9fa292f`
 - [x] the badge is copied for each repeated notification, and the app stays intact, on `9fa292f`
 
-Still open:
+Checked by Diego on his Mac on 2026-12-29:
 
-- [ ] Diego: say how the notifications look, with Pi's icon, the start of an answer, and the green check or the red mark, also on repeated ones
-- [ ] Diego: check that a click brings the Pi Roam app forward
-- [ ] Diego: decide whether the release waits for a look on a real phone, Linux or Windows
-- [ ] if a fix is merged first: merge `main` into the release branch and run `npm run ci` again. Amend `plugins/notify/CHANGELOG.md`, `CHANGELOG.md`, `docs/release-notes-v0.3.0.md` and `docs/github-release-v0.3.0.md` where what they say changes. The versions stay, unless the fix changes a package that isn't listed above
-- [ ] set the date in the newest entry of the 7 CHANGELOG.md files to the day of the release
-- [ ] Diego: approve the release PR and merge it
-- [ ] Diego: approve the tag and the GitHub release. The merge commit on `main` is tagged, and the GitHub release has the whole of `docs/github-release-v0.3.0.md` as its text
-- [ ] Diego: approve the dispatch of `publish.yml`
+- [x] he is happy with how the notifications look. His screenshot shows one from the app with Pi's icon, a green check and an answer's text, beside the old look; it shows no red mark
+- [x] a click brings the Pi Roam app forward
+
+Before the release:
+
+- [x] Diego: decide whether the release waits for a look on a real phone, Linux or Windows. It doesn't: he approved it knowing that these weren't tried
+- [x] if a fix is merged first, amend the notes (not needed: `main` is still at `9fa292f`)
+- [x] set the date in the newest entry of the 7 CHANGELOG.md files to the day of the release: 2026-12-29
+- [x] Diego: approve merging the release PR once its checks pass
+- [x] Diego: approve the tag and the GitHub release. The merge commit on `main` is tagged, and the GitHub release has the whole of `docs/github-release-v0.3.0.md` as its text
+- [x] Diego: approve the dispatch of `publish.yml`. He approves `npm-release` himself
 - [ ] after the prep PR, merge nothing into `main` until the workflow has finished
 
 ## Agent-safe follow-up actions
 
 - [x] run `npm run release:contributors -- --from v0.2.1 --to HEAD "docs/github-release-v0.3.0.md"` and fix any missing credits before committing and tagging
-- [ ] obtain explicit user approval before any commit-creating command, then commit release prep changes outside this tool
+- [x] obtain explicit user approval before any commit-creating command, then commit release prep changes outside this tool
 - [ ] tag the release outside this tool
 - [ ] push the branch and tag outside this tool
 - [ ] after tagging, re-run `npm run release:contributors -- --from v0.2.1 --to v0.3.0 "docs/github-release-v0.3.0.md"` as final verification before dispatching publish.yml
