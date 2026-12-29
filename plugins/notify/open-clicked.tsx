@@ -12,6 +12,9 @@ import { messages } from "./messages.ts";
 /** Longer than the server takes to answer and a page to open. After that the person may be doing something else. */
 const ANSWER_MS = 3_000;
 
+/** How long a page without the focus leaves the click to one with it. */
+const UNFOCUSED_MS = 1_000;
+
 /** A workspace's address, with no thing in it, no settings and no part of an app. */
 const WORKSPACE = /^\/w(?:\/[0-9a-f-]{36})+$/;
 /** What draws a session's conversation there. */
@@ -68,15 +71,13 @@ function Following() {
 	const [offered, offer] = useState<WorkspaceId>();
 	useEffect(() => {
 		if (held === undefined || click === undefined) return;
-		// The app comes forward with the click, before or after this: the window in front goes there, no other.
-		const open = async () => {
-			if (!document.hasFocus()) return;
+		const open = async (isInFront: () => boolean) => {
+			if (!isInFront()) return;
 			const before = screenNow.current;
 			const asked = performance.now();
 			const taken = await overlap((ctx) => held.plain.take(click, ctx));
 			if (taken.kind !== "done" || !taken.value) return;
-			const isStillHere = () =>
-				document.hasFocus() && screenNow.current === before && performance.now() - asked < ANSWER_MS;
+			const isStillHere = () => isInFront() && screenNow.current === before && performance.now() - asked < ANSWER_MS;
 			// A conversation that just opened, as after the click opened the app.
 			while (isStillHere() && shown() === "conversation" && !hasComposer()) {
 				await new Promise((done) => setTimeout(done, 50));
@@ -86,9 +87,17 @@ function Following() {
 				links.open({ kind: "workspace", workspace: click.session });
 			} else offer(click.session);
 		};
-		void open();
-		addEventListener("focus", open);
-		return () => removeEventListener("focus", open);
+		// The app comes forward with the click, before or after this: the window in front goes there. When none has the
+		// focus, as with a native control of the app in use, one that can be seen does.
+		const hasFocus = () => document.hasFocus();
+		const onFocus = () => void open(hasFocus);
+		onFocus();
+		addEventListener("focus", onFocus);
+		const later = setTimeout(() => void open(() => document.visibilityState === "visible"), UNFOCUSED_MS);
+		return () => {
+			removeEventListener("focus", onFocus);
+			clearTimeout(later);
+		};
 	}, [held, click, overlap, links]);
 	if (offered === undefined) return null;
 	const go = () => {

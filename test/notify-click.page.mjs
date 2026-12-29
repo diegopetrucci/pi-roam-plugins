@@ -140,6 +140,22 @@ test("the page stays when another window comes to the front while it asks", asyn
   assert.ok((await at()).endsWith(garden));
 });
 
+test("a page that can be seen goes there when none has the focus, and a hidden one doesn't", async (t) => {
+  const { page, garden, kitchen, click, at } = await opened(t, { inApp: true });
+  await page.browser.evaluate(`{
+    document.hasFocus = () => false;
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => window.seen ?? "hidden" });
+  }`);
+  await click(garden);
+  await pause(2_500);
+  await click(kitchen);
+  await pause(2_500);
+  assert.ok((await at()).endsWith(garden));
+  await page.browser.evaluate(`window.seen = "visible"`);
+  await click(kitchen);
+  await page.browser.wait(`location.pathname.endsWith("/${kitchen}")`);
+});
+
 test("home goes there too", async (t) => {
   const { page, kitchen, click } = await opened(t, { inApp: true });
   await page.open("/");
