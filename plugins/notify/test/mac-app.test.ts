@@ -117,12 +117,12 @@ function show({ session, file }) {
 		);
 		const note = JSON.stringify({ session: "session-2", file });
 		const env = { ...process.env, PI_NOTIFY: note };
-		const { stdout } = spawnSync(join(app, "Contents", "MacOS", "CocoaApplet"), {
+		const { status, stdout } = spawnSync(join(app, "Contents", "MacOS", "CocoaApplet"), {
 			env,
 			encoding: "utf8",
 			timeout: 15_000,
 		});
-		assert.equal(stdout, "handled\nsent\n");
+		assert.deepEqual([status, stdout], [0, "handled\nsent\n"]);
 		assert.equal(await readFile(file, "utf8"), "session-2");
 	});
 
