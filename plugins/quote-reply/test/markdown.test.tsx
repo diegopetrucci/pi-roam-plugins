@@ -1,0 +1,82 @@
+// A passage is read back from an answer as Pi Roam draws it, so the cases run on the real thing in a browser.
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { Markdown } from "@earendil-works/elanor-markdown/react";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
+import { waitFor } from "@testing-library/dom";
+import { markdownOf } from "../markdown.ts";
+
+const ANSWER = `## Plan
+
+Some **bold**, *it*, ~~old~~ and \`a code\` with a [link](https://pi.dev/x).
+
+3. three
+4. four
+   - nested
+   - more
+
+- [x] done
+- [ ] to do
+
+\`\`\`
+if (a) {
+
+	b("\`\`");
+}
+\`\`\`
+
+| Name | Size |
+| --- | --- |
+| a | 1 |
+| b | 2 |
+
+> said
+>
+> twice`;
+
+/** Draws the answer; answers how to find an element of it. */
+async function drawn() {
+	const page = await componentPage({ builtIns: ["things", "transcript", "mentions", "preferences"] });
+	page.render(<Markdown text={ANSWER} />);
+	await waitFor(() => assert.ok(document.querySelector("blockquote")));
+	return (selector: string, index = 0) => document.querySelectorAll(selector)[index]!;
+}
+
+function range(from: Node, to: Node): Range {
+	const range = document.createRange();
+	range.setStart(from, 0);
+	range.setEnd(to, to.childNodes.length);
+	return range;
+}
+
+it("gives a whole answer as it was written", async () => {
+	const at = await drawn();
+	assert.equal(markdownOf(range(at("h2, h3").parentElement!, at("blockquote"))).replace(/^#+/, "##"), ANSWER);
+});
+
+it("gives a passage inside one block as its words, and marks only what it holds", async () => {
+	const at = await drawn();
+	assert.equal(markdownOf(range(at("ol li"), at("ol li"))), "three");
+	assert.equal(markdownOf(range(at("strong"), at("strong"))), "bold");
+	const p = at("p");
+	const words = document.createRange();
+	words.setStart(p.firstChild!, 2);
+	words.setEnd(at("p em").firstChild!, 1);
+	assert.equal(markdownOf(words), "me **bold**, *i*");
+});
+
+it("keeps a list's numbers, a table's header and a code block's lines when only a part is selected", async () => {
+	const at = await drawn();
+	assert.equal(markdownOf(range(at("ol > li", 1), at("ol > li ul"))), "four\n- nested\n- more");
+	assert.equal(
+		markdownOf(range(at("ul:has([role=checkbox]) li"), at("ul:has([role=checkbox]) li", 1))),
+		"- [x] done\n- [ ] to do",
+	);
+	assert.equal(markdownOf(range(at("td", 2), at("td", 3))), "| Name | Size |\n| --- | --- |\n| b | 2 |");
+	const code = range(at("pre code"), at("pre code"));
+	code.setStart(at("pre code").firstChild!, 0);
+	code.setEnd(at("pre code").firstChild!, "if (a)".length);
+	assert.equal(markdownOf(code), "`if (a)`");
+	code.setEnd(at("pre code").firstChild!, 'if (a) {\n\n\tb("``");'.length);
+	assert.equal(markdownOf(code), '```\nif (a) {\n\n\tb("``");\n```');
+});

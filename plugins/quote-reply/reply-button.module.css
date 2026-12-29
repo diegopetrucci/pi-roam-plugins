@@ -1,0 +1,8 @@
+.popup {
+	position: fixed;
+	z-index: var(--semantic-number-layer-floating);
+	border: var(--semantic-dimension-border-width-default) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+	box-shadow: var(--semantic-shadow-popup);
+}
