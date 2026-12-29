@@ -2,6 +2,14 @@
 
 Notable user-facing changes to this package are listed here, newest first.
 
+## [0.3.0] - 2026-12-29
+
+- [`notify`](./plugins/notify) 0.2.0: **notifications now show the start of the agent's last answer, for everyone.** This is on after the update, also if you already use an ntfy topic: the ntfy server and anyone who knows the topic can then read the start of each answer. To stop this, turn off **Show the answer** in **Notifications**, in Global's things. A Private session never shows its answer.
+- `notify` on macOS: **the plugin now makes a small app called Pi on your Mac**, so that notifications have Pi's icon. macOS asks once whether "Pi" may send notifications. Unless you allow it, they come from Script Editor, as before.
+- `notify` also shows whether a session finished or failed, on macOS, ntfy and Linux, and its **ntfy topic** field is readable on a phone.
+- [`scheduler`](./plugins/scheduler) 0.1.2: schedules no longer stop when the computer's clock is set back while a prompt is being sent.
+- [`code-reviewer`](./plugins/code-reviewer), [`contrarian`](./plugins/contrarian), [`developer`](./plugins/developer) and [`oracle`](./plugins/oracle) 0.1.2: no changes to the plugins.
+
 ## [0.2.1] - 2026-12-28
 
 - No changes to the plugins. [`code-reviewer`](./plugins/code-reviewer), [`contrarian`](./plugins/contrarian), [`developer`](./plugins/developer), [`notify`](./plugins/notify) and [`oracle`](./plugins/oracle) 0.1.1 are published by the release workflow, so npm shows their provenance.

@@ -27,7 +27,7 @@ Desktop notifications are on once the plugin is installed. To change how you are
 - The title is the session's name, which can be the start of your first message.
 - The text is the start of the agent's last answer, at most 240 characters, without its Markdown. Code blocks are left out, unless there is nothing else.
 - When there is no answer, it says "Ready for input". When the agent failed, it says why.
-- Your messages, the agent's thinking, what its tools gave and its subagents' answers are never in it.
+- Your messages, the agent's thinking, what its tools gave and its subagents' answers aren't sent themselves, but the answer may repeat parts of them.
 - A Private session never shows its answer, not even an owner's: it says "Ready for input". The same goes for a session in a Private workspace. Pi Roam makes a session Private by itself when you give its agent a role outside the session.
 - It also says "Ready for input" when the answer can't be read within a few seconds, or when the session is at work again by then.
 
@@ -54,6 +54,7 @@ To keep answers out of both, turn off **Show the answer** in **Notifications**. 
 - Notifications come from **Pi**, a small app the plugin makes on your Mac with macOS's own tools, as macOS shows the icon of the app that sends them. Nothing is downloaded. The app is in the `notify` folder of Pi's cache folder (`pi-roam paths` says where).
 - The first notification makes macOS ask whether Pi may send notifications: choose **Allow**. A small process waits for your answer, also when Pi stops: macOS takes it as a no when that process ends, as in a restart.
 - Without your permission, notifications come from **Script Editor**, with its icon, if you allow those. Turn on **Pi** or **Script Editor** in **System Settings → Notifications**.
+- A Focus, such as Do Not Disturb, can hold back Pi's notifications until you allow Pi in that Focus.
 - Those from Pi: a session's new one replaces its last, and a click brings the Pi Roam app forward, if you have it. It can't open the session.
 - To remove the app, remove the plugin, then delete that `notify` folder.
 
