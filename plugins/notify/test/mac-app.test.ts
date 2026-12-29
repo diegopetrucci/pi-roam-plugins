@@ -1,7 +1,7 @@
 // The app that shows notifications on macOS. It is really made, with the system's tools, but not registered, and never
 // run to show one: macOS would ask whoever sits at this Mac for permission. What it may answer comes from a stand-in.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -71,30 +71,69 @@ function run([app, session, file]) {
 }
 `;
 
-it("learns the session of the click that opened it, and leaves it for Pi", { skip }, async (t) => {
-	const folder = await mkdtemp(join(tmpdir(), "notify-app-"));
-	t.after(() => rm(folder, { recursive: true, force: true }));
-	const app = await macApp(folder, async () => {});
-	// Another app to macOS than the one people use, and it has no Pi Roam to bring forward.
-	const contents = join(app, "Contents");
-	execFileSync("plutil", [
-		"-replace",
-		"CFBundleIdentifier",
-		"-string",
-		"local.pi-roam-notify-test",
-		join(contents, "Info.plist"),
-	]);
-	const script = join(contents, "Resources", "main.js");
-	await writeFile(script, (await readFile(script, "utf8")).replace("com.earendil.pi-roam", "local.none"));
-	execFileSync("codesign", ["--force", "--sign", "-", app], { stdio: "pipe" });
-	const file = join(folder, "clicked");
-	execFileSync("osascript", ["-l", "JavaScript", "-e", CLICK, app, "session-1", file], { stdio: "pipe" });
-	const end = Date.now() + 15_000;
-	while (!existsSync(file)) {
-		assert.ok(Date.now() < end, "no session was left");
-		await pause(100);
-	}
-	assert.equal(await readFile(file, "utf8"), "session-1");
+describe("the app itself", { skip }, () => {
+	/** The app, made, with `change` made to its script. To macOS it is another one than people use, with no Pi Roam to open. */
+	const real = async (t: TestContext, change: (script: string) => string = (script) => script) => {
+		const folder = await mkdtemp(join(tmpdir(), "notify-app-"));
+		t.after(() => rm(folder, { recursive: true, force: true }));
+		const app = await macApp(folder, async () => {});
+		const contents = join(app, "Contents");
+		const id = ["-replace", "CFBundleIdentifier", "-string", "local.pi-roam-notify-test"];
+		execFileSync("plutil", [...id, join(contents, "Info.plist")]);
+		const script = join(contents, "Resources", "main.js");
+		await writeFile(script, change((await readFile(script, "utf8")).replace("com.earendil.pi-roam", "local.none")));
+		execFileSync("codesign", ["--force", "--sign", "-", app], { stdio: "pipe" });
+		return { app, file: join(folder, "clicked") };
+	};
+	const eventually = async (what: string, done: () => boolean) => {
+		const end = Date.now() + 15_000;
+		while (!done()) {
+			assert.ok(Date.now() < end, what);
+			await pause(100);
+		}
+	};
+	const runs = (app: string) => spawnSync("pgrep", ["-f", `${app}/Contents/MacOS`]).status === 0;
+
+	it("learns the session of the click that opened it, leaves it for Pi, and ends", async (t) => {
+		const { app, file } = await real(t);
+		execFileSync("osascript", ["-l", "JavaScript", "-e", CLICK, app, "session-1", file], { stdio: "pipe" });
+		await eventually("no session was left", () => existsSync(file));
+		assert.equal(await readFile(file, "utf8"), "session-1");
+		await eventually("it still runs", () => !runs(app));
+	});
+
+	it("follows a click it is told of while it shows a notification, and goes on with that", async (t) => {
+		// In place of showing one, which would ask for permission: a click comes, then the notification is done.
+		const { app, file } = await real(
+			t,
+			(script) => `${script}
+function show({ session, file }) {
+	const userInfo = $({ session, file });
+	const click = { notification: { request: { content: { userInfo } } } };
+	const handled = $.NSBlockOperation.blockOperationWithBlock(() => say("handled"));
+	told($(), click, handled.executionBlocks.objectAtIndex(0));
+	say("sent");
+}`,
+		);
+		const note = JSON.stringify({ session: "session-2", file });
+		const env = { ...process.env, PI_NOTIFY: note };
+		const { stdout } = spawnSync(join(app, "Contents", "MacOS", "CocoaApplet"), {
+			env,
+			encoding: "utf8",
+			timeout: 15_000,
+		});
+		assert.equal(stdout, "handled\nsent\n");
+		assert.equal(await readFile(file, "utf8"), "session-2");
+	});
+
+	it("ends by itself when its script is broken", async (t) => {
+		const { app } = await real(t, () => "function (");
+		const { status, stdout } = spawnSync(join(app, "Contents", "MacOS", "CocoaApplet"), {
+			encoding: "utf8",
+			timeout: 15_000,
+		});
+		assert.deepEqual([status, stdout], [0, ""]);
+	});
 });
 
 describe("the app's answer", { skip: process.platform === "win32" }, () => {

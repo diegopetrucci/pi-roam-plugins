@@ -43,8 +43,9 @@ To keep answers out of both, turn off **Show the answer** in **Notifications**. 
 ### Opening the session
 
 - **On your phone**, a tap opens the session in the browser, if your Pi has a **Public address** (in Global's things) or remote access through Radius. Your phone must be able to reach that address, and you still need to be signed in to Pi there: the link signs nobody in. Without such an address, a tap opens the ntfy app.
-- **On a Mac**, a click brings the Pi Roam app forward and opens the session in the window in front. No other window opens, and Back returns to where you were. A message you haven't sent to an agent stays as a draft. This happens when the window shows Home or a conversation, with no other view open beside it. Any other page stays, so that nothing you typed is lost: a notice there offers to open the session. This is for the Pi's owner, in the Pi Roam app on the computer Pi runs on, and only for notifications from [**Pi**](#on-macos).
-- If the session is archived or deleted, a click only brings the app forward. It does the same when no window shows that Pi.
+- **On a Mac**, a click brings the Pi Roam app forward and opens the session in the window you are using. No other window opens, and Back returns to where you were. A message you haven't sent to an agent stays as a draft. This happens when the window shows Home or a conversation, with no other view open beside it. Any other page stays, so that nothing you typed is lost: a notice there offers to open the session. This is for the Pi's owner, in the Pi Roam app on the computer Pi runs on, and only for notifications from [**Pi**](#on-macos).
+- With several Pi Roam windows open, the one with the focus goes to the session. If none that shows this Pi has it within a second, one of those you can see goes there instead, and it may stay behind another window.
+- If the session is archived or deleted, a click only brings the app forward. It does the same when no window you can see shows that Pi.
 
 ### Groups
 

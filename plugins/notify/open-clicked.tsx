@@ -87,8 +87,9 @@ function Following() {
 				links.open({ kind: "workspace", workspace: click.session });
 			} else offer(click.session);
 		};
-		// The app comes forward with the click, before or after this: the window in front goes there. When none has the
-		// focus, as with a native control of the app in use, one that can be seen does.
+		// The app comes forward with the click, before or after this. The page with the focus goes to the session; when none
+		// has taken the click within a second, the first one that can be seen does. Its window may be behind another: a page
+		// can't bring it forward.
 		const hasFocus = () => document.hasFocus();
 		const onFocus = () => void open(hasFocus);
 		onFocus();

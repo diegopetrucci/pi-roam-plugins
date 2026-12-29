@@ -60,12 +60,17 @@ ObjC.import("UserNotifications");
 function answerOf(limitMs, start) {
 	let answer;
 	start((...given) => { answer = given; });
+	if (!waitFor(limitMs, () => answer !== undefined)) throw new Error("macOS didn't answer");
+	return answer;
+}
+
+function waitFor(limitMs, done) {
 	const end = Date.now() + limitMs;
-	while (answer === undefined) {
-		if (Date.now() > end) throw new Error("macOS didn't answer");
+	while (!done()) {
+		if (Date.now() > end) return false;
 		$.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.02));
 	}
-	return answer;
+	return true;
 }
 
 function say(text) {
@@ -127,12 +132,15 @@ function removeOld(center, session) {
 	if (old.length > 0) center.removeDeliveredNotificationsWithIdentifiers($(old.map(({ id }) => id)));
 }
 
-/** What the clicked notification carries, once macOS has said so. */
-let clicked;
+/** Whether macOS told of a click. */
+let clicked = false;
+/** Whether the Pi Roam app is being opened. */
+let opening = false;
 /** Kept here: the center doesn't keep it. */
 let listener;
 
-// Called before the app has finished launching. macOS tells of the click that opened it right then, and only once.
+// Called before the app has finished launching. macOS tells of the click that opened it right then, and only once. It
+// tells an app that already runs too, as while it shows another notification: so the click is followed right here.
 function listen() {
 	ObjC.registerSubclass({
 		name: "PiNotifyClicks",
@@ -140,11 +148,7 @@ function listen() {
 		methods: {
 			"userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:": {
 				types: ["void", ["id", "id", "id"]],
-				implementation: (_center, response, done) => {
-					clicked = ObjC.deepUnwrap(response.notification.request.content.userInfo);
-					// Calls it: a block takes a message of this name.
-					done.invoke;
-				},
+				implementation: told,
 			},
 		},
 	});
@@ -152,47 +156,57 @@ function listen() {
 	$.UNUserNotificationCenter.currentNotificationCenter.delegate = listener;
 }
 
-function goToClicked() {
-	bringForward();
-	const end = Date.now() + 5000;
-	while (clicked === undefined && Date.now() < end) {
-		$.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.02));
+function told(_center, response, done) {
+	clicked = true;
+	try {
+		// Neither is in a notification sent by an older version of the plugin.
+		const { session, file } = ObjC.deepUnwrap(response.notification.request.content.userInfo);
+		if (session !== undefined) $(session).writeToFileAtomicallyEncodingError(file, true, $.NSUTF8StringEncoding, $());
+		bringForward();
+	} finally {
+		// Calls it: a block takes a message of this name.
+		done.invoke;
 	}
-	// Neither is in one sent by an older version of the plugin.
-	const { session, file } = clicked ?? {};
-	if (session !== undefined) $(session).writeToFileAtomicallyEncodingError(file, true, $.NSUTF8StringEncoding, $());
 }
 
 function bringForward() {
 	const workspace = $.NSWorkspace.sharedWorkspace;
 	const app = workspace.URLForApplicationWithBundleIdentifier("com.earendil.pi-roam");
-	if (app.isNil()) return;
+	if (opening || app.isNil()) return;
+	opening = true;
 	// Not openURL: macOS takes an app opened as a file for one that is about to be changed, and warns of it.
 	const how = $.NSWorkspaceOpenConfiguration.configuration;
-	answerOf(5000, (done) => workspace.openApplicationAtURLConfigurationCompletionHandler(app, how, done));
+	workspace.openApplicationAtURLConfigurationCompletionHandler(app, how, () => { opening = false; });
 }
 
 function launched() {
 	const note = $.NSProcessInfo.processInfo.environment.objectForKey("PI_NOTIFY");
-	if (note.isNil()) goToClicked();
-	else show(JSON.parse(note.js));
+	try {
+		if (!note.isNil()) show(JSON.parse(note.js));
+		// Without a click it was opened by hand.
+		else if (!waitFor(2000, () => clicked)) bringForward();
+	} finally {
+		waitFor(5000, () => !opening);
+	}
 }
 `;
 
 // The applet's own part, in AppleScript: it runs SCRIPT inside the app. An applet that osacompile makes loads its script
-// only once it has launched, too late for the click that opened it. An error ends the app without an answer.
+// only once it has launched, too late for the click that opened it. An error ends the app without an answer: one left alone could open a window.
 const DELEGATE = `
 script CocoaAppletAppDelegate
 	property parent : class "NSObject"
 	property js : missing value
 
 	on applicationWillFinishLaunching:aNotification
-		(current application's NSBundle's bundleWithPath:"/System/Library/Frameworks/OSAKit.framework")'s load()
-		set thePath to current application's NSBundle's mainBundle()'s pathForResource:"main" ofType:"js"
-		set theSource to current application's NSString's stringWithContentsOfFile:thePath encoding:4 |error|:(missing value)
-		set theLanguage to current application's OSALanguage's languageForName:"JavaScript"
-		set js to current application's OSAScript's alloc()'s initWithSource:theSource language:theLanguage
-		js's executeHandlerWithName:"listen" arguments:{} |error|:(missing value)
+		try
+			(current application's NSBundle's bundleWithPath:"/System/Library/Frameworks/OSAKit.framework")'s load()
+			set thePath to current application's NSBundle's mainBundle()'s pathForResource:"main" ofType:"js"
+			set theSource to current application's NSString's stringWithContentsOfFile:thePath encoding:4 |error|:(missing value)
+			set theLanguage to current application's OSALanguage's languageForName:"JavaScript"
+			set js to current application's OSAScript's alloc()'s initWithSource:theSource language:theLanguage
+			js's executeHandlerWithName:"listen" arguments:{} |error|:(missing value)
+		end try
 	end applicationWillFinishLaunching:
 
 	on applicationDidFinishLaunching:aNotification
