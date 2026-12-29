@@ -267,7 +267,9 @@ const register: Register = (app) => tool("osascript", "-l", "JavaScript", "-e", 
  */
 async function copyExecutable(to: string): Promise<void> {
 	const from = join(TEMPLATE, "MacOS", EXECUTABLE);
-	if (process.arch === "arm64") await tool("ditto", "--arch", "arm64e", from, to);
+	// Asked of the Mac: Node may be an Intel one on Apple silicon. An Intel Mac doesn't know the name.
+	const { stdout } = await tool("sysctl", "-n", "hw.optional.arm64").catch(() => ({ stdout: "" }));
+	if (stdout.trim() === "1") await tool("ditto", "--arch", "arm64e", from, to);
 	// ditto writes nothing when there is no such variant.
 	if (!existsSync(to)) await cp(from, to);
 }
