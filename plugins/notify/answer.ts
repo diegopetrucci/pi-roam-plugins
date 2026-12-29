@@ -40,7 +40,7 @@ type Info = Awaited<ReturnType<Reference<typeof Workspace>["info"]["watch"]>>["v
 
 /**
  * Follows `session` and every place it is in until `root` ends; answers whether none of them is Private at the moment of
- * the call. A place that went, or a move, counts as Private.
+ * the call. A place that went or can't be read now, or a move, counts as Private.
  */
 export async function followPublic(session: WorkspaceId, root: Ctx<PiRoamPrincipal>): Promise<() => boolean> {
 	const path: { info: Info | undefined }[] = [];
@@ -48,7 +48,7 @@ export async function followPublic(session: WorkspaceId, root: Ctx<PiRoamPrincip
 		const watch = await (await root.get(Workspace, { workspace: at })).info.watch(root);
 		const place: { info: Info | undefined } = { info: watch.value };
 		watch.start(async (call) => {
-			if (call.kind === "value") place.info = call.value;
+			place.info = call.kind === "value" ? call.value : undefined;
 		});
 		void watch.closed.then(() => {
 			place.info = undefined;

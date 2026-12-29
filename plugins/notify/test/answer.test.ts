@@ -78,6 +78,8 @@ it("is never a newer run's", () => {
 describe("whether a session is Private", () => {
 	type Info = { workspace: string; parent: string | null; present: true; private: boolean };
 
+	type Call = { kind: "value"; value: Info } | { kind: "failed"; error: Error };
+
 	/** A session in a project in Pi, on stand-ins: `hold` keeps back the project until its answer is called. */
 	function places() {
 		const line = (workspace: string, parent: string | null): Info => ({
@@ -89,7 +91,7 @@ describe("whether a session is Private", () => {
 		const infos = new Map(
 			[line("session", "project"), line("project", "pi"), line("pi", null)].map((i) => [i.workspace, i]),
 		);
-		const tell = new Map<string, (call: { kind: "value"; value: Info }) => void>();
+		const tell = new Map<string, (call: Call) => void>();
 		const gone = new Map<string, () => void>();
 		let held = Promise.resolve();
 		const root = {
@@ -97,7 +99,7 @@ describe("whether a session is Private", () => {
 				if (workspace === "project") await held;
 				const watch = async () => ({
 					value: infos.get(workspace),
-					start: (told: (call: { kind: "value"; value: Info }) => void) => tell.set(workspace, told),
+					start: (told: (call: Call) => void) => tell.set(workspace, told),
 					closed: new Promise<void>((resolve) => gone.set(workspace, resolve)),
 				});
 				return { info: { watch } };
@@ -114,6 +116,7 @@ describe("whether a session is Private", () => {
 				held = promise;
 				return resolve;
 			},
+			fail: (workspace: string) => tell.get(workspace)!({ kind: "failed", error: new Error("no") }),
 			end: async (workspace: string) => gone.get(workspace)!(),
 		};
 	}
@@ -141,6 +144,16 @@ describe("whether a session is Private", () => {
 			assert.equal((await following)(), false);
 		});
 	}
+
+	it("is not taken as public while a place can't be read", async () => {
+		const at = places();
+		const isPublic = await at.follow();
+		assert.equal(isPublic(), true);
+		at.fail("project");
+		assert.equal(isPublic(), false);
+		at.change("project", {});
+		assert.equal(isPublic(), true, "it can be read again");
+	});
 
 	it("counts what changes until the moment it is asked", async () => {
 		const at = places();
