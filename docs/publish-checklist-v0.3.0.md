@@ -2,7 +2,7 @@
 
 ## Status and scope
 
-**Approved by Diego on 2026-12-29, not published yet.** The unticked steps below are the ones still to do.
+**Never published to npm; v0.3.1 replaces it.** Tag `v0.3.0` (on `a6130cb`, the merge of [#23](https://github.com/diegopetrucci/pi-roam-plugins/pull/23)) and its GitHub release exist. While the publish [run 52511703729](https://github.com/diegopetrucci/pi-roam-plugins/actions/runs/52511703729) waited for approval, a click on a macOS notification was found to raise a security alert ([#24](https://github.com/diegopetrucci/pi-roam-plugins/pull/24)). Diego decided to fix that first, and the run was cancelled on 2026-12-29 before it published anything. All seven packages were then checked: none of these versions is on npm. The steps below stay as they were in the tag.
 
 7 packages. Public title: **The agent's answer in your notifications**.
 
