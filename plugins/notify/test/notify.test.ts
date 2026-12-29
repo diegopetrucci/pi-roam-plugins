@@ -2,7 +2,7 @@
 // ntfy topic when an agent finishes, fails or is stopped, and who may change the settings.
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { rename, symlink, utimes, writeFile } from "node:fs/promises";
+import { mkdir, rename, symlink, utimes, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
@@ -362,6 +362,7 @@ describe("a click on a notification on the Mac", () => {
 	const leave = async (text: string, ago = 0) => {
 		const { cacheDir } = (await t.host.registry(ServerRuntime, context)).value;
 		const file = join(appFolder(cacheDir), CLICKED);
+		await mkdir(appFolder(cacheDir), { recursive: true });
 		await writeFile(`${file}.new`, text);
 		const at = new Date(Date.now() - ago);
 		await utimes(`${file}.new`, at, at);
@@ -405,7 +406,7 @@ describe("a click on a notification on the Mac", () => {
 				[ids.workspace("gone"), 0],
 			] as const) {
 				await leave(text, ago);
-				await pause(500);
+				await pause(1_200);
 				assert.equal(await until(ref.click, () => true, ctx), null, `${text}, ${ago} ms ago`);
 			}
 		});

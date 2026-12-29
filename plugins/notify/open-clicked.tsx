@@ -18,12 +18,17 @@ const WORKSPACE = /^\/w(?:\/[0-9a-f-]{36})+$/;
 const CONVERSATIONS = ["app=pi.coding.app", "view=pi.transcript.session"];
 /** The message to an agent, with its text field. Pi Roam keeps what is typed there as a draft. */
 const COMPOSER = "[data-composer]";
+/** Whatever the coding app shows beside or instead of a conversation: each is another plugin's, and none says what it holds. */
+const OTHER_VIEWS = "[data-coding-view], [data-coding-hosted]";
 const OTHER_PARTS =
 	'input, textarea, select, iframe, [contenteditable]:not([contenteditable="false"]), dialog[open], [role="dialog"], [role="alertdialog"]';
 
-/** Whether `element` is a field or a dialog, or keeps its inside to itself, as a code editor does. */
+/** Whether `element` is another view, a field or a dialog, or keeps its inside to itself, as a code editor does. */
 const isOtherPart = (element: Element): boolean =>
-	element.matches(OTHER_PARTS) || element.shadowRoot !== null || element.localName.includes("-");
+	element.matches(OTHER_VIEWS) ||
+	element.matches(OTHER_PARTS) ||
+	element.shadowRoot !== null ||
+	element.localName.includes("-");
 
 /** What the page shows, by its address: anything it doesn't know is `other`. */
 function shown(): "home" | "conversation" | "other" {

@@ -75,7 +75,7 @@ test("the page goes to the session of a clicked notification, and keeps what is 
     garden.replace(/.$/, (end) => (end === "0" ? "1" : "0")),
   ]) {
     await click(text);
-    await pause(500);
+    await pause(1_200);
     assert.equal(await at(), before, `stays for ${text}: no session of this Pi`);
   }
   assert.deepEqual(page.server.errors, []);
@@ -104,6 +104,22 @@ for (const [what, make] of Object.entries(fields))
     await page.browser.wait(`!(${offered})`);
     assert.deepEqual(page.browser.errors, []);
   });
+
+test("a conversation with a view open beside it stays, whatever that view holds", async (t) => {
+  const { page, garden, kitchen, click, at, field } = await opened(t, { inApp: true });
+  await page.open(`/at/w/${garden}/-/~side/pi.debug.session-info?app=pi.coding.app`);
+  await page.browser.wait(`document.querySelector("[data-coding-view]") !== null`);
+  // The address names the conversation alone once it has the focus.
+  await page.browser.click(field);
+  await page.browser.wait(`location.pathname.endsWith("/${garden}")`);
+  assert.equal(
+    await page.browser.evaluate(`document.querySelector("[data-coding-view] input") === null`),
+    true,
+  );
+  await click(kitchen);
+  await page.browser.wait(`document.body.innerText.includes("notification you clicked")`);
+  assert.ok((await at()).endsWith(garden));
+});
 
 test("settings stay, and offer to go", async (t) => {
   const { page, garden, kitchen, click, at } = await opened(t, { inApp: true });
