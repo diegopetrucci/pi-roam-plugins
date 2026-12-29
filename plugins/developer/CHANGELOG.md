@@ -2,6 +2,10 @@
 
 Notable user-facing changes to this package are listed here, newest first.
 
+## [0.1.2] - 2026-12-29
+
+- No changes to the plugin. It is now developed and tested against Pi Roam 1.12.0; it still needs 1.10.0 or a later 1.x.
+
 ## [0.1.1] - 2026-12-28
 
 - No changes to the plugin. This version is published by the release workflow, so npm shows its provenance: which commit it was built from.

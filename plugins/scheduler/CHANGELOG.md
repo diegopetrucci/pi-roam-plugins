@@ -2,6 +2,10 @@
 
 Notable user-facing changes to this package are listed here, newest first.
 
+## [0.1.2] - 2026-12-29
+
+- Fixed: if the computer's clock was set back while a scheduled prompt was being sent, no schedule ran after that until that one was changed or deleted, or Pi restarted.
+
 ## [0.1.1] - 2026-12-28
 
 - README only: says how to install it with the Mac app. No behavior change.

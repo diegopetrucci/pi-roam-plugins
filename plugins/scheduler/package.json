@@ -1,6 +1,6 @@
 {
 	"name": "pi-roam-scheduler",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"description": "A Pi Roam plugin that sends a prompt to a session's agent at a set time, on the days you choose.",
 	"keywords": [
 		"pi-roam-plugin",
