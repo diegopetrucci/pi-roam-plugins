@@ -24,7 +24,7 @@
 
 ## Highlights
 
-- **`notify` shows the answer** ([#22](https://github.com/diegopetrucci/pi-roam-plugins/pull/22)): at most 240 characters from the start of the agent's last answer, without its Markdown, instead of "Ready for input". Your messages, the agent's thinking, what its tools gave and its subagents' answers are never in it.
+- **`notify` shows the answer** ([#22](https://github.com/diegopetrucci/pi-roam-plugins/pull/22)): at most 240 characters from the start of the agent's last answer, without its Markdown, instead of "Ready for input". Your messages, the agent's thinking, what its tools gave and its subagents' answers aren't sent themselves, but the answer may repeat parts of them.
 - **`notify` shows how a session ended** ([#18](https://github.com/diegopetrucci/pi-roam-plugins/pull/18)): a green check or a red mark on macOS, ✅ or ❗ on ntfy, and the desktop's information or error icon on Linux. On Windows there is no icon. The Linux icons haven't been tried on a real desktop.
 - **`notify`'s settings** ([#20](https://github.com/diegopetrucci/pi-roam-plugins/pull/20)): on a phone, the **ntfy topic** field now has room for the whole address.
 - **`scheduler`** ([#21](https://github.com/diegopetrucci/pi-roam-plugins/pull/21)): if the computer's clock was set back while a scheduled prompt was being sent, no schedule ran after that until that one was changed or deleted, or Pi restarted. This was rare, and is fixed.

@@ -27,7 +27,7 @@ Desktop notifications are on once the plugin is installed. To change how you are
 - The title is the session's name, which can be the start of your first message.
 - The text is the start of the agent's last answer, at most 240 characters, without its Markdown. Code blocks are left out, unless there is nothing else.
 - When there is no answer, it says "Ready for input". When the agent failed, it says why.
-- Your messages, the agent's thinking, what its tools gave and its subagents' answers are never in it.
+- Your messages, the agent's thinking, what its tools gave and its subagents' answers aren't sent themselves, but the answer may repeat parts of them.
 - A Private session never shows its answer, not even an owner's: it says "Ready for input". The same goes for a session in a Private workspace. Pi Roam makes a session Private by itself when you give its agent a role outside the session.
 - It also says "Ready for input" when the answer can't be read within a few seconds, or when the session is at work again by then.
 
