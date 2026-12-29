@@ -2,7 +2,7 @@
 // ntfy topic when an agent finishes, fails or is stopped, and who may change the settings.
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { symlink } from "node:fs/promises";
+import { rename, symlink, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
@@ -21,7 +21,8 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { makeWorkspace, OneThing, setRowFacts, Things } from "@earendil-works/pi-roam/v1/server";
+import { PublicAddressKind } from "@earendil-works/pi-roam/v1/public-address";
+import { makeWorkspace, OneThing, ServerRuntime, setRowFacts, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, type SessionSummary, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	callAnswer,
@@ -38,7 +39,8 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { SettingsKind } from "../contract.ts";
+import { ClickedSession, SettingsKind } from "../contract.ts";
+import { appFolder, CLICKED } from "../mac-app.ts";
 import { notifyPlugin } from "../plugin.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -321,6 +323,61 @@ it("follows every session that works as the plugin starts, however many", async 
 		received.map((note) => (note as { title: string }).title),
 		["Session 60"],
 	);
+});
+
+describe("a tap on a notification on the phone", () => {
+	const hosts = async (change: { add: string[] }) => {
+		await asServer(async (ctx) => {
+			const { thing } = await ctx.get(OneThing, { kind: PublicAddressKind.name });
+			const address = await until(thing, (id) => id !== "", within("the public address", ctx));
+			const at = {
+				workspace: pi,
+				thing: idOf(PublicAddressKind, { kind: PublicAddressKind.name, thing: address })!,
+			};
+			await (await ctx.get(PublicAddressKind.contract, at)).change!(change, ctx);
+		});
+	};
+	const links = () => received.map((note) => (note as { click?: string }).click);
+
+	it("opens its session at Pi's public address, whatever the session is called; without one, ntfy", async () => {
+		const garden = await session("https://example.com/", ["https://example.com/"]);
+		await send(garden, "1");
+		await eventually("the notification", () => received.length === 1);
+		await hosts({ add: ["pi.example.ts.net:8443"] });
+		await show(garden, true);
+		await pause(QUIET_MS);
+		await show(garden, false);
+		await eventually("the second notification", () => received.length === 2);
+		assert.deepEqual(links(), [undefined, `https://pi.example.ts.net:8443/at/w/${garden}`]);
+	});
+});
+
+describe("a click on a notification on the Mac", () => {
+	const clicked = async <T>(
+		principal: PagePerson,
+		fn: (ref: Reference<typeof ClickedSession>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+	) => t.host.root(async (ctx) => fn(await ctx.get(ClickedSession, {}), ctx), context, { principal });
+
+	it("is told to the owner's pages, and one of them follows it", async () => {
+		const garden = await session("Garden");
+		const { cacheDir } = (await t.host.registry(ServerRuntime, context)).value;
+		await clicked(me, async (ref, ctx) => {
+			await until(ref.click, () => true, ctx);
+			const file = join(appFolder(cacheDir), CLICKED);
+			await writeFile(`${file}.new`, garden);
+			await rename(`${file}.new`, file);
+			const click = await until(ref.click, (now) => now !== null, within("the click", ctx));
+			assert.equal(click?.session, garden);
+			const answers = await Promise.all([ref.take(click!, ctx), ref.take(click!, ctx)]);
+			assert.deepEqual(answers.sort(), [false, true]);
+			await until(ref.click, (now) => now === null, within("the click's end", ctx));
+		});
+	});
+
+	it("isn't told to anyone else", async () => {
+		const ann = await person(t, { name: "Ann", in: [pi], role: "admin" }, context);
+		await assert.rejects(clicked(ann, async (ref, ctx) => void (await until(ref.click, () => true, ctx))));
+	});
 });
 
 describe("the settings", () => {

@@ -12,6 +12,11 @@ import type { Note } from "./channels.ts";
 const LIMIT_MS = 10_000;
 const BUNDLE_ID = "io.github.diegopetrucci.pi-roam-notify";
 
+/** Where the app and what it leaves behind are kept, in Pi's cache folder. */
+export const appFolder = (cacheDir: string): string => join(cacheDir, "notify");
+/** The file in that folder where the app leaves the session's id when a person clicks its notification. */
+export const CLICKED = "clicked";
+
 const svg = (size: number, box: number, content: string): string =>
 	`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${box} ${box}">${content}</svg>`;
 
@@ -40,8 +45,12 @@ const BADGES = {
 	failed: badge("#ff3b30", "M12 6.5v6.5M12 17v.01"),
 };
 
+/** How many of a session's notifications stay in Notification Center: its newest. */
+const KEPT = 5;
+
 // JavaScript for Automation. With a note in PI_NOTIFY it shows it, and writes a line: `sent`, or why it isn't shown:
-// `denied`, `asking` or `failed: ` and why. A line `handed over` comes first once macOS may have the note. Without one it was opened by a click on a notification, and brings the Pi Roam app forward.
+// `denied`, `asking` or `failed: ` and why. A line `handed over` comes first once macOS may have the note. Without one it was opened by a click on a notification: it
+// leaves the session's id for Pi (`clicks.ts`), and brings the Pi Roam app forward.
 // A completion handler runs on another thread, where the script may not touch what it is given: `answerOf` hands that
 // to the main thread.
 const SCRIPT = String.raw`
@@ -86,10 +95,61 @@ function show(note) {
 	const picture = $.NSBundle.mainBundle.URLForResourceWithExtension(note.badge, "png");
 	const attachment = $.UNNotificationAttachment.attachmentWithIdentifierURLOptionsError("", picture, $(), $());
 	if (!attachment.isNil()) content.attachments = $([attachment]);
-	const request = $.UNNotificationRequest.requestWithIdentifierContentTrigger(note.id, content, $());
+	if (note.session !== undefined) {
+		try {
+			removeOld(center, note.session);
+		} catch {
+			// They stay, and this one shows.
+		}
+		// macOS groups by the first, and gives the rest back at a click.
+		content.threadIdentifier = note.session;
+		content.userInfo = $({ session: note.session, file: note.file });
+	}
+	const id = $.NSUUID.UUID.UUIDString;
+	const request = $.UNNotificationRequest.requestWithIdentifierContentTrigger(id, content, $());
 	say("handed over");
 	const error = answerOf(3000, (done) => center.addNotificationRequestWithCompletionHandler(request, done))[0];
 	say(error === undefined || error.isNil() ? "sent" : "failed: " + error.localizedDescription.js);
+}
+
+// Makes room for another one of the session: one that is busy for days would leave one after each answer.
+function removeOld(center, session) {
+	const delivered = answerOf(3000, (done) => center.getDeliveredNotificationsWithCompletionHandler(done))[0];
+	const those = [];
+	for (let i = 0; i < Number(delivered.count); i++) {
+		const { date, request } = delivered.objectAtIndex(i);
+		if (request.content.threadIdentifier.js === session) {
+			those.push({ id: request.identifier.js, at: Number(date.timeIntervalSince1970) });
+		}
+	}
+	const old = those.sort((a, b) => b.at - a.at).slice(${KEPT - 1});
+	if (old.length > 0) center.removeDeliveredNotificationsWithIdentifiers($(old.map(({ id }) => id)));
+}
+
+function clicked() {
+	let info;
+	ObjC.registerSubclass({
+		name: "PiNotifyClicks",
+		superclass: "NSObject",
+		methods: {
+			"userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:": {
+				types: ["void", ["id", "id", "id"]],
+				implementation: (_center, response) => {
+					info = response.notification.request.content.userInfo;
+				},
+			},
+		},
+	});
+	const clicks = $.PiNotifyClicks.alloc.init;
+	$.UNUserNotificationCenter.currentNotificationCenter.delegate = clicks;
+	bringForward();
+	const end = Date.now() + 5000;
+	while (info === undefined && Date.now() < end) {
+		$.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.02));
+	}
+	const { session, file } = info === undefined ? {} : ObjC.deepUnwrap(info);
+	// Neither is in one sent by an older version of the plugin.
+	if (session !== undefined) $(session).writeToFileAtomicallyEncodingError(file, true, $.NSUTF8StringEncoding, $());
 }
 
 function bringForward() {
@@ -104,7 +164,7 @@ function bringForward() {
 function run() {
 	const note = $.NSProcessInfo.processInfo.environment.objectForKey("PI_NOTIFY");
 	try {
-		if (note.isNil()) bringForward();
+		if (note.isNil()) clicked();
 		else show(JSON.parse(note.js));
 	} catch {
 		// Ends without an answer. An error left uncaught opens a window.
@@ -207,11 +267,12 @@ export function showWith(app: string, note: () => Note, limitMs = LIMIT_MS): Pro
 
 function start(app: string, note: Note, limitMs: number): Promise<boolean> {
 	return new Promise((resolve, reject) => {
-		const { id, title, body, failed } = note;
+		const { session, title, body, failed } = note;
+		const given = { session, file: join(app, "..", CLICKED), title, body, badge: failed ? "failed" : "ready" };
 		const child = spawn(join(app, "Contents", "MacOS", "applet"), [], {
 			// Not ended with Pi: ending it answers macOS's question with a no.
 			detached: true,
-			env: { ...process.env, PI_NOTIFY: JSON.stringify({ id, title, body, badge: failed ? "failed" : "ready" }) },
+			env: { ...process.env, PI_NOTIFY: JSON.stringify(given) },
 			stdio: ["ignore", "pipe", "ignore"],
 		});
 		let said = "";

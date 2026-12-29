@@ -4,7 +4,7 @@ import { it } from "node:test";
 import { BODY_MAX, desktopCommand, isTopic } from "../channels.ts";
 import { oneLine } from "../plain-text.ts";
 
-const note = { id: "1", title: `-n "it's" ’; rm $(x) \\`, body: "Ready for input", failed: false };
+const note = { title: `-n "it's" ’; rm $(x) \\`, body: "Ready for input", failed: false };
 
 it("quotes the title for AppleScript", () => {
 	assert.deepEqual(desktopCommand("macos", note), [

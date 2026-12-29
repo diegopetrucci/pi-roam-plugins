@@ -34,11 +34,22 @@ Desktop notifications are on once the plugin is installed. To change how you are
 ### Where that text goes
 
 - **Desktop notification**: to the system's notifications on the computer Pi runs on. They may show on its lock screen.
-- **ntfy topic**: to the topic's server, such as ntfy.sh, and through it to your phone. The server and anyone who knows the topic's name can read it.
+- **ntfy topic**: to the topic's server, such as ntfy.sh, and through it to your phone. The server and anyone who knows the topic's name can read it. If your Pi has a public address, the link to the session goes there too, with your Pi's host name in it.
 
-To keep answers out of both, turn off **Show the answer** in **Notifications**. The session's name is still sent.
+To keep answers out of both, turn off **Show the answer** in **Notifications**. The session's name and the link are still sent.
 
 **Show the answer** is on unless you turn it off, also after an update from 0.1.1 or older, which sent no answers. So if you had an ntfy topic set, the start of each answer now goes to its server too.
+
+### Opening the session
+
+- **On your phone**, a tap opens the session in the browser, if your Pi has a **Public address** (in Global's things) or remote access through Radius. Your phone must be able to reach that address, and you still need to be signed in to Pi there: the link signs nobody in. Without such an address, a tap opens the ntfy app.
+- **On a Mac**, a click brings the Pi Roam app forward and opens the session in the window in front. No other window opens, Back returns to where you were, and a message you haven't sent stays in its session. This is for the Pi's owner, in the Pi Roam app on the computer Pi runs on, and only for notifications from [**Pi**](#on-macos).
+- If the session is archived or deleted, a click only brings the app forward. It does the same when the window in front shows another Pi.
+
+### Groups
+
+- **On a Mac**, Notification Center groups notifications by session, and keeps a session's five newest. This needs **Notification grouping** at **Automatic**, for **Pi** in **System Settings → Notifications**: **By Application** puts all of them in one group.
+- **On an iPhone**, all of a topic's notifications are one group. The ntfy app decides that.
 
 ## Good to know
 
@@ -55,7 +66,6 @@ To keep answers out of both, turn off **Show the answer** in **Notifications**. 
 - The first notification makes macOS ask whether Pi may send notifications: choose **Allow**. A small process waits for your answer, also when Pi stops: macOS takes it as a no when that process ends, as in a restart.
 - Without your permission, notifications come from **Script Editor**, with its icon, if you allow those. Turn on **Pi** or **Script Editor** in **System Settings → Notifications**.
 - A Focus, such as Do Not Disturb, can hold back Pi's notifications until you allow Pi in that Focus.
-- Those from Pi: a session's new one replaces its last, and a click brings the Pi Roam app forward, if you have it. It can't open the session.
 - To remove the app, remove the plugin, then delete that `notify` folder.
 
 Adapted from my pi extension [`notify`](https://github.com/diegopetrucci/pi-extensions/tree/main/extensions/notify). Its terminal notifications and bell are left out, as Pi Roam doesn't run in a terminal.

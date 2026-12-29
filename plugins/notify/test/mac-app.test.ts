@@ -41,7 +41,7 @@ it("is made once, with its own name and icon, and again when its files are gone"
 });
 
 describe("the app's answer", { skip: process.platform === "win32" }, () => {
-	const note = { id: "1", title: `it's "$(x)"`, body: "Ready for input", failed: false };
+	const note = { session: "s1", title: `it's "$(x)"`, body: "Ready for input", failed: false };
 	const standIn = async (t: TestContext, script: string) => {
 		const app = await mkdtemp(join(tmpdir(), "notify-app-"));
 		t.after(() => rm(app, { recursive: true, force: true }));
@@ -54,7 +54,13 @@ describe("the app's answer", { skip: process.platform === "win32" }, () => {
 		const app = await standIn(t, `printf %s "$PI_NOTIFY" > "\${0%/*}/note"; echo "handed over"; echo sent`);
 		assert.equal(await showWith(app, () => note), true);
 		const got = JSON.parse(await readFile(join(app, "Contents", "MacOS", "note"), "utf8"));
-		assert.deepEqual(got, { id: "1", title: note.title, body: note.body, badge: "ready" });
+		assert.deepEqual(got, {
+			session: "s1",
+			file: join(app, "..", "clicked"),
+			title: note.title,
+			body: note.body,
+			badge: "ready",
+		});
 	});
 
 	for (const [what, script] of [

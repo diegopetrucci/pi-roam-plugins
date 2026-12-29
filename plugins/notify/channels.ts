@@ -1,14 +1,15 @@
 // The ways a notification goes out: the operating system's notifications, a sound, an ntfy topic. The desktop and sound
 // commands come from the pi extension `notify` (github.com/diegopetrucci/pi-extensions).
 import { execFile } from "node:child_process";
-import { join } from "node:path";
 import type { Settings } from "./contract.ts";
-import { showOnMac } from "./mac-app.ts";
+import { appFolder, showOnMac } from "./mac-app.ts";
 import { oneLine } from "./plain-text.ts";
 
 export type Note = {
-	/** What it is about: on macOS a later one with the same id takes its place. */
-	readonly id: string;
+	/** The session it is about (none: a test): on macOS they are grouped by it, and a click opens it. */
+	readonly session?: string;
+	/** The session's page for another device; none on a Pi without a public address. */
+	readonly link?: string | undefined;
 	readonly title: string;
 	readonly body: string;
 	/** Whether it tells of a failure: it looks different then. */
@@ -110,7 +111,7 @@ function run([program, ...args]: Command): Promise<void> {
 /** Shows `note`, asked for as it goes out, on this machine. `cacheDir` is Pi's: macOS's notification app is made there. */
 async function showOnDesktop(system: System, note: () => Note, cacheDir: string): Promise<void> {
 	// Not shown: the app couldn't be made, or the person hasn't allowed its notifications. Script Editor's may be.
-	if (system === "macos" && (await showOnMac(join(cacheDir, "notify"), note))) return;
+	if (system === "macos" && (await showOnMac(appFolder(cacheDir), note))) return;
 	await run(desktopCommand(system, note()));
 }
 
@@ -137,6 +138,8 @@ async function publish(address: string, note: Note): Promise<void> {
 			title: note.title,
 			message: note.body,
 			tags: [note.failed ? "exclamation" : "white_check_mark"],
+			// What a tap on it opens; left out, the ntfy app.
+			click: note.link,
 		}),
 		signal: AbortSignal.timeout(LIMIT_MS),
 	});
