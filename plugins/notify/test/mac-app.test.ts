@@ -1,5 +1,5 @@
-// The app that shows notifications on macOS. It is really made, with the system's tools, but neither registered nor run:
-// macOS would ask whoever sits at this Mac for permission. What it may answer comes from a stand-in.
+// The app that shows notifications on macOS. It is really made, with the system's tools, but not registered, and never
+// run to show one: macOS would ask whoever sits at this Mac for permission. What it may answer comes from a stand-in.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
@@ -38,7 +38,63 @@ it("is made once, with its own name and icon, and again when its files are gone"
 	assert.ok(existsSync(mark), "it was there: not made again");
 	await rm(app, { recursive: true });
 	await make();
-	assert.ok(existsSync(join(app, "Contents", "MacOS", "applet")));
+	assert.ok(existsSync(join(app, "Contents", "MacOS", "CocoaApplet")));
+});
+
+// Opens an app as macOS does after a click on its notification: with the click in the launch's own event. No public class
+// makes one, so this uses macOS's own; a macOS that changes them fails here, not in the plugin.
+const CLICK = `
+ObjC.import("AppKit");
+ObjC.import("UserNotifications");
+function run([app, session, file]) {
+	const code = (text) => [...text].reduce((all, each) => all * 256 + each.charCodeAt(0), 0);
+	const content = $.UNMutableNotificationContent.alloc.init;
+	content.userInfo = $({ session, file });
+	const request = $.UNNotificationRequest.requestWithIdentifierContentTrigger("1", content, $());
+	const click = $.UNNotificationResponse.responseWithNotificationActionIdentifier(
+		$.UNNotification.notificationWithRequestDate(request, $.NSDate.date),
+		$.UNNotificationDefaultActionIdentifier,
+	);
+	const data = $.NSKeyedArchiver.archivedDataWithRootObjectRequiringSecureCodingError(click, true, $());
+	const event = $.NSAppleEventDescriptor.appleEventWithEventClassEventIDTargetDescriptorReturnIDTransactionID(
+		code("aevt"), code("oapp"), $(), -1, 0);
+	event.setParamDescriptorForKeyword(
+		$.NSAppleEventDescriptor.descriptorWithDescriptorTypeData(code("unot"), data), code("prdt"));
+	const how = $.NSWorkspaceOpenConfiguration.configuration;
+	how.activates = false;
+	how.appleEvent = event;
+	let opened = false;
+	$.NSWorkspace.sharedWorkspace.openApplicationAtURLConfigurationCompletionHandler(
+		$.NSURL.fileURLWithPath(app), how, () => { opened = true; });
+	const end = Date.now() + 10000;
+	while (!opened && Date.now() < end) $.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.05));
+}
+`;
+
+it("learns the session of the click that opened it, and leaves it for Pi", { skip }, async (t) => {
+	const folder = await mkdtemp(join(tmpdir(), "notify-app-"));
+	t.after(() => rm(folder, { recursive: true, force: true }));
+	const app = await macApp(folder, async () => {});
+	// Another app to macOS than the one people use, and it has no Pi Roam to bring forward.
+	const contents = join(app, "Contents");
+	execFileSync("plutil", [
+		"-replace",
+		"CFBundleIdentifier",
+		"-string",
+		"local.pi-roam-notify-test",
+		join(contents, "Info.plist"),
+	]);
+	const script = join(contents, "Resources", "main.js");
+	await writeFile(script, (await readFile(script, "utf8")).replace("com.earendil.pi-roam", "local.none"));
+	execFileSync("codesign", ["--force", "--sign", "-", app], { stdio: "pipe" });
+	const file = join(folder, "clicked");
+	execFileSync("osascript", ["-l", "JavaScript", "-e", CLICK, app, "session-1", file], { stdio: "pipe" });
+	const end = Date.now() + 15_000;
+	while (!existsSync(file)) {
+		assert.ok(Date.now() < end, "no session was left");
+		await pause(100);
+	}
+	assert.equal(await readFile(file, "utf8"), "session-1");
 });
 
 describe("the app's answer", { skip: process.platform === "win32" }, () => {
@@ -47,7 +103,7 @@ describe("the app's answer", { skip: process.platform === "win32" }, () => {
 		const app = await mkdtemp(join(tmpdir(), "notify-app-"));
 		t.after(() => rm(app, { recursive: true, force: true }));
 		await mkdir(join(app, "Contents", "MacOS"), { recursive: true });
-		await writeFile(join(app, "Contents", "MacOS", "applet"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+		await writeFile(join(app, "Contents", "MacOS", "CocoaApplet"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
 		return app;
 	};
 

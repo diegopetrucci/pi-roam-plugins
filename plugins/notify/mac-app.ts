@@ -1,10 +1,10 @@
 // The small app that shows notifications on macOS. A notification has the icon and name of the app that sends it, and
 // osascript's are Script Editor's, so the plugin makes an app of its own: from the text below, with macOS's own tools,
-// in Pi's cache. Nothing is downloaded, and the app holds no code but this script and Apple's applet.
+// in Pi's cache. Nothing is downloaded, and the app holds no code but these scripts and Apple's applet.
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import type { Note } from "./channels.ts";
@@ -127,8 +127,13 @@ function removeOld(center, session) {
 	if (old.length > 0) center.removeDeliveredNotificationsWithIdentifiers($(old.map(({ id }) => id)));
 }
 
-function clicked() {
-	let info;
+/** What the clicked notification carries, once macOS has said so. */
+let clicked;
+/** Kept here: the center doesn't keep it. */
+let listener;
+
+// Called before the app has finished launching. macOS tells of the click that opened it right then, and only once.
+function listen() {
 	ObjC.registerSubclass({
 		name: "PiNotifyClicks",
 		superclass: "NSObject",
@@ -136,22 +141,25 @@ function clicked() {
 			"userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:": {
 				types: ["void", ["id", "id", "id"]],
 				implementation: (_center, response, done) => {
-					info = response.notification.request.content.userInfo;
+					clicked = ObjC.deepUnwrap(response.notification.request.content.userInfo);
 					// Calls it: a block takes a message of this name.
 					done.invoke;
 				},
 			},
 		},
 	});
-	const clicks = $.PiNotifyClicks.alloc.init;
-	$.UNUserNotificationCenter.currentNotificationCenter.delegate = clicks;
+	listener = $.PiNotifyClicks.alloc.init;
+	$.UNUserNotificationCenter.currentNotificationCenter.delegate = listener;
+}
+
+function goToClicked() {
 	bringForward();
 	const end = Date.now() + 5000;
-	while (info === undefined && Date.now() < end) {
+	while (clicked === undefined && Date.now() < end) {
 		$.NSRunLoop.currentRunLoop.runUntilDate($.NSDate.dateWithTimeIntervalSinceNow(0.02));
 	}
-	const { session, file } = info === undefined ? {} : ObjC.deepUnwrap(info);
 	// Neither is in one sent by an older version of the plugin.
+	const { session, file } = clicked ?? {};
 	if (session !== undefined) $(session).writeToFileAtomicallyEncodingError(file, true, $.NSUTF8StringEncoding, $());
 }
 
@@ -164,15 +172,41 @@ function bringForward() {
 	answerOf(5000, (done) => workspace.openApplicationAtURLConfigurationCompletionHandler(app, how, done));
 }
 
-function run() {
+function launched() {
 	const note = $.NSProcessInfo.processInfo.environment.objectForKey("PI_NOTIFY");
-	try {
-		if (note.isNil()) clicked();
-		else show(JSON.parse(note.js));
-	} catch {
-		// Ends without an answer. An error left uncaught opens a window.
-	}
+	if (note.isNil()) goToClicked();
+	else show(JSON.parse(note.js));
 }
+`;
+
+// The applet's own part, in AppleScript: it runs SCRIPT inside the app. An applet that osacompile makes loads its script
+// only once it has launched, too late for the click that opened it. An error ends the app without an answer.
+const DELEGATE = `
+script CocoaAppletAppDelegate
+	property parent : class "NSObject"
+	property js : missing value
+
+	on applicationWillFinishLaunching:aNotification
+		(current application's NSBundle's bundleWithPath:"/System/Library/Frameworks/OSAKit.framework")'s load()
+		set thePath to current application's NSBundle's mainBundle()'s pathForResource:"main" ofType:"js"
+		set theSource to current application's NSString's stringWithContentsOfFile:thePath encoding:4 |error|:(missing value)
+		set theLanguage to current application's OSALanguage's languageForName:"JavaScript"
+		set js to current application's OSAScript's alloc()'s initWithSource:theSource language:theLanguage
+		js's executeHandlerWithName:"listen" arguments:{} |error|:(missing value)
+	end applicationWillFinishLaunching:
+
+	on applicationDidFinishLaunching:aNotification
+		-- After this: macOS tells of the click once it is done.
+		current application's NSTimer's scheduledTimerWithTimeInterval:0 target:me selector:"launched:" userInfo:(missing value) repeats:false
+	end applicationDidFinishLaunching:
+
+	on launched:aTimer
+		try
+			js's executeHandlerWithName:"launched" arguments:{} |error|:(missing value)
+		end try
+		current application's NSApp's terminate:me
+	end launched:
+end script
 `;
 
 // Tells macOS where the app is: it refuses the notifications of one it doesn't know.
@@ -184,18 +218,28 @@ function run([path]) {
 }
 `;
 
-const PLIST: readonly (readonly [key: string, type: string, value: string])[] = [
-	["CFBundleIdentifier", "-string", BUNDLE_ID],
-	["CFBundleName", "-string", "Pi"],
+/** Script Editor's template for an app of one's own, which comes with macOS. */
+const TEMPLATE = "/Library/Application Support/Script Editor/Templates/Cocoa-AppleScript Applet.app/Contents";
+const EXECUTABLE = "CocoaApplet";
+
+const INFO = {
+	CFBundleExecutable: EXECUTABLE,
+	CFBundleIconFile: "applet",
+	CFBundleIdentifier: BUNDLE_ID,
+	CFBundleInfoDictionaryVersion: "6.0",
+	CFBundleName: "Pi",
+	CFBundlePackageType: "APPL",
 	// More with each change of what the app does. Two Pis on one Mac may each have a copy, and macOS prefers the highest.
-	["CFBundleVersion", "-string", "2"],
+	CFBundleVersion: "2",
 	// Not in the Dock.
-	["LSUIElement", "-bool", "true"],
-];
+	LSUIElement: true,
+	NSMainNibFile: "MainMenu",
+	NSPrincipalClass: "NSApplication",
+};
 
 /** Changes with everything the app is made from: another one is made then. */
 const VERSION = createHash("sha256")
-	.update(JSON.stringify([SCRIPT, REGISTER, PLIST, ICON, BADGES]))
+	.update(JSON.stringify([SCRIPT, DELEGATE, REGISTER, INFO, ICON, BADGES]))
 	.digest("hex");
 
 const execute = promisify(execFile);
@@ -209,18 +253,21 @@ async function make(folder: string, register: Register): Promise<string> {
 	const app = join(folder, "Pi.app");
 	const stamp = join(folder, "version");
 	const made = (await readFile(stamp, "utf8").catch(() => "")) === VERSION;
-	if (made && existsSync(join(app, "Contents", "MacOS", "applet"))) return app;
+	if (made && existsSync(join(app, "Contents", "MacOS", EXECUTABLE))) return app;
 	await mkdir(folder, { recursive: true });
 	const work = await mkdtemp(join(folder, "make-"));
 	try {
 		const fresh = join(work, "Pi.app");
 		const resources = join(fresh, "Contents", "Resources");
+		await mkdir(resources, { recursive: true });
+		for (const part of [`MacOS/${EXECUTABLE}`, "Resources/Base.lproj"]) {
+			await cp(join(TEMPLATE, part), join(fresh, "Contents", part), { recursive: true });
+		}
 		const plist = join(fresh, "Contents", "Info.plist");
-		await tool("osacompile", "-l", "JavaScript", "-o", fresh, "-e", SCRIPT);
-		for (const [key, type, value] of PLIST) await tool("plutil", "-replace", key, type, value, plist);
-		// The applet's own icon: one in Assets.car comes before the .icns file.
-		await tool("plutil", "-remove", "CFBundleIconName", plist).catch(() => {});
-		await rm(join(resources, "Assets.car"), { force: true });
+		await writeFile(plist, JSON.stringify(INFO));
+		await tool("plutil", "-convert", "xml1", plist);
+		await writeFile(join(resources, "main.js"), SCRIPT);
+		await tool("osacompile", "-o", join(resources, "CocoaAppletAppDelegate.scpt"), "-e", DELEGATE);
 		const draw = async (name: string, picture: string, format: string, to: string) => {
 			const from = join(work, `${name}.svg`);
 			await writeFile(from, picture);
@@ -274,7 +321,7 @@ function start(app: string, note: Note, limitMs: number): Promise<boolean> {
 	return new Promise((resolve, reject) => {
 		const { session, title, body, failed } = note;
 		const given = { session, file: join(app, "..", CLICKED), title, body, badge: failed ? "failed" : "ready" };
-		const child = spawn(join(app, "Contents", "MacOS", "applet"), [], {
+		const child = spawn(join(app, "Contents", "MacOS", EXECUTABLE), [], {
 			// Not ended with Pi: ending it answers macOS's question with a no.
 			detached: true,
 			env: { ...process.env, PI_NOTIFY: JSON.stringify(given) },
