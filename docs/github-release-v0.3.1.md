@@ -7,7 +7,7 @@ v0.3.0 was never published to npm: a click on a macOS notification could raise a
 **Notifications will show the start of the agent's answer, for everyone.** ([#22](https://github.com/diegopetrucci/pi-roam-plugins/pull/22))
 
 - This is on after the update, also if you already use an ntfy topic. The start of each answer then goes through the topic's server, such as ntfy.sh. The server and anyone who knows the topic can read it.
-- To stop this, turn off **Show the answer** in **Notifications**, in Global's things. Only Admins of Global can. Notifications then say "Ready for input" again.
+- To stop this, turn off **Show the answer** in **Notifications**, in Global's things. Only Admins of Global can. Notifications then say "Ready for input" again. As before, their title is the session's name, which can be the start of your first message.
 - The switch only exists after the update. To send no answer at all to ntfy, empty **ntfy topic** before you update, turn the switch off after it, then enter the topic again.
 - A Private session, or one in a Private workspace, never shows its answer. Sessions aren't Private at first.
 - Desktop notifications show the answer too, and may appear on the lock screen of the computer Pi runs on.
@@ -22,7 +22,7 @@ v0.3.0 was never published to npm: a click on a macOS notification could raise a
 
 ## Highlights
 
-- **`notify` shows the answer** ([#22](https://github.com/diegopetrucci/pi-roam-plugins/pull/22)): at most 240 characters from the start of the agent's last answer, without its Markdown, instead of "Ready for input". Your messages, the agent's thinking, what its tools gave and its subagents' answers aren't sent themselves, but the answer may repeat parts of them.
+- **`notify` shows the answer** ([#22](https://github.com/diegopetrucci/pi-roam-plugins/pull/22)): at most 240 characters from the start of the agent's last answer, without its Markdown, instead of "Ready for input". The text has nothing else of the conversation, such as your messages or what the agent's tools gave, unless the answer repeats it.
 - **`notify` shows how a session ended** ([#18](https://github.com/diegopetrucci/pi-roam-plugins/pull/18)): a green check or a red mark on macOS, ✅ or ❗ on ntfy, and the desktop's information or error icon on Linux. On Windows there is no icon. The Linux icons haven't been tried on a real desktop.
 - **`notify`'s settings** ([#20](https://github.com/diegopetrucci/pi-roam-plugins/pull/20)): on a phone, the **ntfy topic** field now has room for the whole address.
 - **A click on a notification on macOS** ([#24](https://github.com/diegopetrucci/pi-roam-plugins/pull/24)) no longer makes macOS show an alert that "Pi.app" was prevented from modifying apps on your Mac. That could happen with v0.3.0 from GitHub. If you then allowed **Pi** under **Privacy & Security → App Management**, you can turn that off again. Leave **Notifications** on.

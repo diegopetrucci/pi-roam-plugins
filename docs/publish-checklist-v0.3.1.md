@@ -29,7 +29,7 @@ All 7 packages exist on npm and have a trusted publisher that has been used, so 
 - [x] `prepare-release --write` selected 7 packages, with v0.2.1 as the previous release; a dry-run after it reports changelog action `keep` for all 7 and 4 documents preserved.
 - [x] Changelog placeholders replaced in the 2 CHANGELOG.md files with a new entry.
 - [x] `npm run ci` passed: 229 tests, 0 failed.
-- [x] Compared with v0.3.0, the shipped plugins differ only in `notify`: `mac-app.ts` (#24), its version and its changelog. What `docs/publish-checklist-v0.3.0.md` records about v0.3.0 therefore holds for the rest.
+- [x] Compared with v0.3.0, the shipped plugins differ only in `notify`: `mac-app.ts` (#24), its version, its changelog and a sentence in its README. What `docs/publish-checklist-v0.3.0.md` records about v0.3.0 therefore holds for the rest.
 - [x] #24: the plugin's app, opened by hand on Diego's Mac, raised no alert with the fix and raised it without. Not checked by a real click on a notification.
 - [x] Contributor audit of `v0.2.1..HEAD` passed on the release branch (no external contributors).
 - [x] Update from v0.2.1 in a throwaway Pi on Pi Roam 1.12.0, by changing the git source's tag in `pi.json` to this branch, with a scripted model, the desktop channel off and a local stand-in for ntfy: all six plugins loaded at their new versions, the made-up ntfy topic was kept, **Show the answer** was on, and the same session's notification went from "Ready for input" to the start of the answer.
