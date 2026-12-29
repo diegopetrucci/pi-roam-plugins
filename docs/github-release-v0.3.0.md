@@ -14,6 +14,8 @@ Notifications now show the start of the agent's answer, and on macOS they have P
 
 - The app is needed because macOS shows the icon of the app that sends a notification. So far that was Script Editor. The plugin makes it at the first desktop notification, on your Mac, with macOS's own tools. Nothing is downloaded.
 - If you choose **Allow**, notifications come from Pi. If you don't, or haven't answered yet, they come from Script Editor as before. You can change this in **System Settings → Notifications**.
+- If your Mac restarts before you have answered, macOS takes that as a no. To allow notifications from Pi after that, turn on **Pi** in **System Settings → Notifications**.
+- A Focus, such as Do Not Disturb, can hold back Pi's notifications until you allow Pi in that Focus.
 - To remove the app, remove the plugin, then delete the `notify` folder in Pi's cache folder (`pi-roam paths` says where). "Pi" may stay listed in System Settings.
 
 ## Highlights

@@ -54,6 +54,7 @@ To keep answers out of both, turn off **Show the answer** in **Notifications**. 
 - Notifications come from **Pi**, a small app the plugin makes on your Mac with macOS's own tools, as macOS shows the icon of the app that sends them. Nothing is downloaded. The app is in the `notify` folder of Pi's cache folder (`pi-roam paths` says where).
 - The first notification makes macOS ask whether Pi may send notifications: choose **Allow**. A small process waits for your answer, also when Pi stops: macOS takes it as a no when that process ends, as in a restart.
 - Without your permission, notifications come from **Script Editor**, with its icon, if you allow those. Turn on **Pi** or **Script Editor** in **System Settings → Notifications**.
+- A Focus, such as Do Not Disturb, can hold back Pi's notifications until you allow Pi in that Focus.
 - Those from Pi: a session's new one replaces its last, and a click brings the Pi Roam app forward, if you have it. It can't open the session.
 - To remove the app, remove the plugin, then delete that `notify` folder.
 

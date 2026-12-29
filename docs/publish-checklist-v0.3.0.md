@@ -40,13 +40,18 @@ Observed 2026-12-29 on Node 26.15.1.
 
 ## Before tagging
 
-Nobody has seen a notification from the macOS app yet, and none has been tried on a real phone, Linux or Windows.
+The macOS app works according to macOS's log, but Diego hasn't said yet how its notifications look. None has been tried on a real phone, Linux or Windows.
 
-- [ ] Diego: on his Mac, choose **Allow** for "Pi", then look at the notifications (left open by [#18](https://github.com/diegopetrucci/pi-roam-plugins/pull/18)):
-  - [ ] how they look, with Pi's icon and the start of an answer
-  - [ ] the green check and the red mark, also on the second and third notification
-  - [ ] a click brings the Pi Roam app forward
-  - [ ] the permission stays when an update rebuilds the app
+Left open by [#18](https://github.com/diegopetrucci/pi-roam-plugins/pull/18), and checked on Diego's Mac on 2026-12-29 through macOS's log, not by eye:
+
+- [x] Diego chose **Allow** for "Pi", at 07:31, and notifications since then go through the app
+- [x] the permission stayed when the app was rebuilt, on `9fa292f`
+- [x] the badge is copied for each repeated notification, and the app stays intact, on `9fa292f`
+
+Still open:
+
+- [ ] Diego: say how the notifications look, with Pi's icon, the start of an answer, and the green check or the red mark, also on repeated ones
+- [ ] Diego: check that a click brings the Pi Roam app forward
 - [ ] Diego: decide whether the release waits for a look on a real phone, Linux or Windows
 - [ ] if a fix is merged first: merge `main` into the release branch and run `npm run ci` again. Amend `plugins/notify/CHANGELOG.md`, `CHANGELOG.md`, `docs/release-notes-v0.3.0.md` and `docs/github-release-v0.3.0.md` where what they say changes. The versions stay, unless the fix changes a package that isn't listed above
 - [ ] set the date in the newest entry of the 7 CHANGELOG.md files to the day of the release
