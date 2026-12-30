@@ -23,6 +23,8 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    outputs:
+      tag_commit: ${{ steps.plan.outputs.tag_commit }}
     env:
       GH_TOKEN: ${{ github.token }}
       NPM_RELEASE_ENVIRONMENT: npm-release
@@ -54,6 +56,7 @@ jobs:
             test "$(npm --version)" = 11.17.0
 
       - name: Verify release evidence and tarballs
+        id: plan
         run: |
           set -euo pipefail
           scripts/publish-release.mjs "$RELEASE_TAG" --dry-run --github-actions | tee release-plan.json
@@ -73,7 +76,22 @@ jobs:
             '',
           ];
           appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
+          appendFileSync(process.env.GITHUB_OUTPUT, `tag_commit=${result.tagCommit}\n`);
           NODE
+
+      # The step above checked that this checkout's packages are the tag's.
+      - name: Package the collection for the release branch
+        run: |
+          node scripts/package.mjs "$RUNNER_TEMP/package"
+          tar -czf package.tar.gz -C "$RUNNER_TEMP/package" .
+
+      - name: Keep the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package
+          path: package.tar.gz
+          if-no-files-found: error
+          retention-days: 30
 
   publish:
     name: Publish ${{ inputs.release_tag }} through npm OIDC
@@ -120,3 +138,41 @@ jobs:
 
       - name: Reverify and publish exact tarballs
         run: scripts/publish-release.mjs "$RELEASE_TAG" --github-actions
+
+  # A Pi that can't install from npm follows this branch: a commit of the package, and nothing else, per release.
+  # Only this job may write, and it runs nothing of the repository's.
+  release-branch:
+    name: Put ${{ inputs.release_tag }} on the release branch
+    needs: [verify, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      TAG_COMMIT: ${{ needs.verify.outputs.tag_commit }}
+
+    steps:
+      - name: Get the package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: package
+
+      - name: Commit it to the release branch
+        run: |
+          set -euo pipefail
+          git init -q release && cd release
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git remote add origin "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          git fetch -q --depth 1 origin release
+          git reset -q --soft FETCH_HEAD
+          tar -xzf ../package.tar.gz
+          git add --all --force
+          if git diff --cached --quiet; then
+            echo "The release branch already has $RELEASE_TAG."
+            exit 0
+          fi
+          git commit -qm "$RELEASE_TAG, from $TAG_COMMIT"
+          git push -q origin HEAD:refs/heads/release

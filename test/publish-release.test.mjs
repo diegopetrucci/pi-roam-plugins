@@ -1031,6 +1031,18 @@ test("trusted publish workflow keeps verification unprivileged and gates seriali
   assert.doesNotMatch(workflow, /NODE_AUTH_TOKEN|NPM_TOKEN|registry-url:/);
 });
 
+test("only the release branch's job may write to the repository, after publishing and without running its code", async () => {
+  const workflow = await readFile(
+    new URL("../.github/workflows/publish.yml", import.meta.url),
+    "utf8",
+  );
+  const [before, job] = workflow.split("\n  release-branch:\n");
+  assert.doesNotMatch(before, /contents: write/);
+  assert.match(job, /needs: \[verify, publish\]/);
+  assert.match(job, /permissions:\n {6}contents: write\n {4}env:/);
+  assert.doesNotMatch(job, /actions\/checkout|scripts\/|\bnpm\b/);
+});
+
 test("defaultCreateTagSnapshot removes its temp directory when archive or extract fails", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "publish-release-default-snapshot-root-"));
   try {
