@@ -3,7 +3,15 @@
 // conversation with nothing else open; any other stays, and offers to go.
 import { Notice } from "@earendil-works/elanor-react";
 import { isLoopback, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { useAction, useHeld, useLinks, useMessages, useRegistry, useScreenId } from "@earendil-works/pi-roam/v1/web";
+import {
+	type Links,
+	useAction,
+	useHeld,
+	useLinks,
+	useMessages,
+	useRegistry,
+	useScreenId,
+} from "@earendil-works/pi-roam/v1/web";
 import { HostKeepsSignIn } from "@earendil-works/pi-roam/v1/web/chrome";
 import { useEffect, useRef, useState } from "react";
 import { ClickedSession } from "./contract.ts";
@@ -50,6 +58,10 @@ const isSafeToLeave = (): boolean =>
 		(element) => !isOtherPart(element) || element.closest(COMPOSER) !== null,
 	);
 
+/** Goes to `session` in the app that shows sessions, not in the one on screen: Home would show itself again. */
+const openIn = (links: Links, session: WorkspaceId): void =>
+	links.open({ kind: "workspace", workspace: session }, { kind: "default" });
+
 /** For the page's whole life, wherever it is. A browser's page, a phone's and another computer's never move. */
 export function OpenClicked() {
 	const inApp = useRegistry(HostKeepsSignIn) === true;
@@ -84,7 +96,7 @@ function Following() {
 			}
 			if (isStillHere() && isSafeToLeave()) {
 				offer(undefined);
-				links.open({ kind: "workspace", workspace: click.session });
+				openIn(links, click.session);
 			} else offer(click.session);
 		};
 		// The app comes forward with the click, before or after this. The page with the focus goes to the session; when none
@@ -103,7 +115,7 @@ function Following() {
 	if (offered === undefined) return null;
 	const go = () => {
 		offer(undefined);
-		links.open({ kind: "workspace", workspace: offered });
+		openIn(links, offered);
 	};
 	return (
 		<div

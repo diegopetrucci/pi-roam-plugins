@@ -157,11 +157,13 @@ test("a page that can be seen goes there when none has the focus, and a hidden o
 });
 
 test("home goes there too", async (t) => {
-  const { page, kitchen, click } = await opened(t, { inApp: true });
+  const { page, kitchen, click, field } = await opened(t, { inApp: true });
   await page.open("/");
   await page.browser.wait(`document.body.innerText.includes(${JSON.stringify(page.as.name)})`);
   await click(kitchen);
   await page.browser.wait(`location.pathname.endsWith("/${kitchen}")`);
+  // Not only the address: the session itself is on screen, in place of home.
+  await page.browser.wait(`document.querySelector(${JSON.stringify(field)}) !== null`);
 });
 
 test("the page opened by the click goes there too, and one click moves it once", async (t) => {
