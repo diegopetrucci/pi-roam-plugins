@@ -16,7 +16,13 @@ import {
 	type WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
-import { ServerRuntime, serveSelections, Things } from "@earendil-works/pi-roam/v1/server";
+import {
+	type PublicAddress,
+	PublicAddresses,
+	ServerRuntime,
+	serveSelections,
+	Things,
+} from "@earendil-works/pi-roam/v1/server";
 import type { SessionSummary } from "@earendil-works/pi-roam/v1/sessions";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { lastAnswer } from "./answer.ts";
@@ -43,12 +49,17 @@ function bodyOf({ run, reason }: SessionSummary): string | undefined {
 	return undefined;
 }
 
+/** Where `session`'s page opens on another device, at `address`: the arrival address of Pi Roam's own links. */
+const linkTo = (session: SelectionRowKey, address: PublicAddress): string =>
+	`${address.kind === "relay" ? address.base : address.origin}/at/w/${session}`;
+
 export function serveWatcher(host: FacetHost<PiRoamPrincipal>): void {
 	serveSelections(host, [WorkingSessions]);
 	contribute(host, notifyPlugin.id("watcher"), (self) => {
 		const store = self.get(SettingsStore, {});
 		const things = self.get(Things, {});
 		const runtime = self.registry(ServerRuntime);
+		const addresses = self.registry(PublicAddresses);
 
 		/** `session`'s last answer (`lastAnswer`), while the settings show it; none also when it can't be read. */
 		const answerOf = async (session: WorkspaceId, summary: SessionSummary, root: Ctx<PiRoamPrincipal>) => {
@@ -81,7 +92,9 @@ export function serveWatcher(host: FacetHost<PiRoamPrincipal>): void {
 			// Asked for as it goes out, also when it had to wait: the answer may no longer be one to send.
 			const note = () => {
 				const body = store.settings.value.answer && ended() ? answer?.() : undefined;
-				return { id: session, title: name, body: body ?? ending, failed };
+				const [address] = addresses.value;
+				const link = address && linkTo(session, address);
+				return { session, link, title: name, body: body ?? ending, failed };
 			};
 			for (const problem of await deliver(store.settings.value, note, runtime.value.cacheDir)) {
 				reportError("notify: a notification wasn't sent", problem, root);

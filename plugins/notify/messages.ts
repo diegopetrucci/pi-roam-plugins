@@ -19,6 +19,8 @@ export const messages = notifyPlugin.messages({
 		test: "Send a test",
 		sent: "Sent.",
 		nothingOn: "Turn on at least one of these first.",
+		openClicked: "Open the session of the notification you clicked? What you haven't saved here may be lost.",
+		open: "Open",
 		badTopic: "Use the topic's full address, such as https://ntfy.sh/my-secret-topic.",
 	},
 });
