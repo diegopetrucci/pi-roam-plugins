@@ -26,7 +26,7 @@ pi-roam plugin install npm:pi-roam-plugins
 
 You can also paste `npm:pi-roam-plugins` into **Add plugin** on the Plugins page. To install a single plugin, use the command in its README.
 
-**Using the Mac app?** It [can't install from npm yet](https://github.com/diegopetrucci/pi-roam-plugins/issues/4). Paste `git:github.com/diegopetrucci/pi-roam-plugins` into **Add plugin** instead. This follows `main`, so you may get changes before they are released.
+**Using the Mac app?** It [can't install from npm yet](https://github.com/diegopetrucci/pi-roam-plugins/issues/4). Paste `git:github.com/diegopetrucci/pi-roam-plugins@release` into **Add plugin** instead. This follows the latest release.
 
 Install a plugin from one source only: either the collection or its own package. Pi Roam refuses a plugin that two sources provide.
 
@@ -55,7 +55,7 @@ To try your changes, install the checkout once with `pi-roam plugin install "$PW
 Packages ship as TypeScript source, with no build step. `pi-roam-plugins` is the collection, and each plugin is also a package of its own.
 
 1. Run `npm run prepare-release -- --input <input.json> --write`. It updates the versions, changelogs and lockfile, and writes the release documents and checklist to `docs/`.
-2. Follow `docs/publish-checklist-v<version>.md`. It ends with the `publish.yml` workflow, which publishes through npm OIDC.
+2. Follow `docs/publish-checklist-v<version>.md`. It ends with the `publish.yml` workflow, which publishes through npm OIDC, then commits the collection to the `release` branch.
 
 The workflow can't create a package on npm. For each new package, before running the workflow, publish its first version by hand from a clean checkout of the release tag:
 
