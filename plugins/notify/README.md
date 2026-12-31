@@ -2,6 +2,8 @@
 
 A Pi Roam plugin that notifies you when an agent finishes and waits for you, on your computer or your phone.
 
+![The Notifications settings: switches for the desktop notification, the sound and showing the answer, a field for an ntfy topic, and a button that sends a test.](https://raw.githubusercontent.com/diegopetrucci/pi-roam-plugins/main/docs/images/notify-settings.png)
+
 ## Install
 
 ```bash
