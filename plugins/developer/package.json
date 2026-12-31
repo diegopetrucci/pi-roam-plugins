@@ -1,6 +1,6 @@
 {
 	"name": "pi-roam-developer",
-	"version": "0.1.2",
+	"version": "0.1.3",
 	"description": "A Pi Roam plugin that lets your agent hand one task to a subagent that implements and checks it.",
 	"keywords": [
 		"pi-roam-plugin",
