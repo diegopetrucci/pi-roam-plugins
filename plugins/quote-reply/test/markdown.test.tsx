@@ -4,7 +4,7 @@ import { it } from "node:test";
 import { Markdown } from "@earendil-works/elanor-markdown/react";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
-import { markdownOf } from "../markdown.ts";
+import { codeSpan, markdownOf } from "../markdown.ts";
 
 const ANSWER = `## Plan
 
@@ -89,6 +89,11 @@ it("keeps code as code, a formula as its TeX, and words as they read", () => {
 	assert.equal(text("<p>a <code data-at>*b*</code></p>"), "`*b*`");
 	assert.equal(text('<p data-at>is <span data-tex="$x^2$"><i aria-hidden="true">x2</i></span></p>'), "is $x^2$");
 	assert.equal(text("<p>a <code data-at> x </code></p>"), "`  x  `");
+	assert.equal(codeSpan("   "), "`   `");
+	const long = ` ${"x".repeat(300_000)}`;
+	const started = performance.now();
+	assert.equal(codeSpan(long), `\`${long}\``);
+	assert.ok(performance.now() - started < 1_000, "long code takes little time");
 	assert.equal(text("<p data-at>a <strong>two </strong>b</p>"), "a **two** b");
 	assert.equal(text('<p data-at>a <a href="https://a.b/c(d">x</a></p>'), "a [x](<https://a.b/c(d>)");
 	assert.equal(text("<blockquote data-at><p>a</p><p>b</p></blockquote>"), "> a\n>\n> b");

@@ -119,10 +119,13 @@ function code(text: string): Piece {
 	return block(`${fence}\n${lines}\n${fence}`);
 }
 
-function codeSpan(text: string): string {
+/** `text` as inline code. */
+export function codeSpan(text: string): string {
 	const ticks = "`".repeat(longestTicks(text) + 1);
-	// Markdown takes one space off both ends.
-	const space = /^`|`$|^ [\s\S]*\S[\s\S]* $/.test(text) ? " " : "";
+	const ticksAtEnds = text.startsWith("`") || text.endsWith("`");
+	// Markdown takes one space off both ends, but for spaces alone.
+	const spacesAtEnds = text.startsWith(" ") && text.endsWith(" ") && text.trim() !== "";
+	const space = ticksAtEnds || spacesAtEnds ? " " : "";
 	return ticks + space + text + space + ticks;
 }
 
