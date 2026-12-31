@@ -2,6 +2,10 @@
 
 Notable user-facing changes to this package are listed here, newest first.
 
+## [0.1.3] - 2026-12-31
+
+- No changes to the plugin. Its README now tells users of the Mac app to install from the `release` branch, which follows the latest release.
+
 ## [0.1.2] - 2026-12-29
 
 - Fixed: if the computer's clock was set back while a scheduled prompt was being sent, no schedule ran after that until that one was changed or deleted, or Pi restarted.

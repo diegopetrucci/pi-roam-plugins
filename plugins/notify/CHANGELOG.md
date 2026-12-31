@@ -2,6 +2,15 @@
 
 Notable user-facing changes to this package are listed here, newest first.
 
+## [0.3.0] - 2026-12-31
+
+- **A click on a notification opens its session.** On a Mac it opens in the Pi Roam app. On your phone, a tap on an ntfy notification opens it in the browser, if your Pi has a public address or remote access through Radius.
+- **If you use ntfy and your Pi has such an address, each notification now carries a link to the session, with your Pi's host name in it.** The topic's server, such as ntfy.sh, and anyone who knows the topic can see it. Opening the link still needs signing in.
+- On a Mac, a page moves to the session by itself only from Home or a conversation with nothing else open beside it. Any other page stays, and a notice there offers to open the session.
+- On a Mac, Notification Center groups notifications by session and keeps about five of each session's newest, instead of only the last one. On an iPhone, the ntfy app still puts all of a topic's notifications in one group.
+- After this update, a click on a notification from before it may do nothing on a Mac.
+- README: the Mac app now installs from the `release` branch, which follows the latest release.
+
 ## [0.2.1] - 2026-12-29
 
 - Fixed: on macOS, a click on a notification could make macOS show an alert that "Pi.app" was prevented from modifying apps on your Mac. If you then allowed **Pi** under **Privacy & Security → App Management**, you can turn that off again. Leave **Notifications** on.
