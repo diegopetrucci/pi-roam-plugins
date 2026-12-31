@@ -292,6 +292,51 @@ it("finds a finger's selection by itself, without any event after the touch's st
 	assert.deepEqual(browser.errors, []);
 });
 
+it("stops looking a while after the last touch, also when a press on Reply never ends", async () => {
+	const { browser } = page;
+	await openSession();
+	// The plugin's own timers, a clock to put forward, and a phone that keeps the end of every touch to itself.
+	await browser.evaluate(`(() => {
+		window.looking = new Set();
+		const { setInterval, clearInterval } = window;
+		window.setInterval = (run, wait, ...rest) => {
+			const timer = setInterval(run, wait, ...rest);
+			if (wait === 250) looking.add(timer);
+			return timer;
+		};
+		window.clearInterval = (timer) => (looking.delete(timer), clearInterval(timer));
+		const now = performance.now.bind(performance);
+		window.later = 0;
+		performance.now = () => now() + later;
+		for (const name of ["touchend", "pointerup", "pointercancel", "click"])
+			window.addEventListener(name, (event) => event.stopImmediatePropagation(), { capture: true });
+	})()`);
+	const choose = (end: number) =>
+		browser.evaluate(`(() => {
+			const text = document.querySelector("${TEXT} li").firstChild;
+			getSelection().setBaseAndExtent(text, 0, text, ${end});
+		})()`);
+	const wait = () => browser.evaluate("window.later += 11_000");
+	const { from } = await ends(`${TEXT} li`);
+	await tap(from);
+	await choose("Copy".length);
+	await browser.settled(REPLY);
+	assert.equal(await browser.evaluate("looking.size"), 1);
+	await wait();
+	await browser.wait("looking.size === 0");
+	await browser.settled(REPLY);
+
+	const button = await browser.box(REPLY);
+	await tap([button.x + button.width / 2, button.y + button.height / 2]);
+	await browser.wait("looking.size === 1");
+	await wait();
+	await browser.wait("looking.size === 0");
+	// Reply follows the selection again.
+	await browser.evaluate("getSelection().removeAllRanges()");
+	await gone();
+	assert.deepEqual(browser.errors, []);
+});
+
 it("shows nothing once Pi Roam marks its answers otherwise, nor to a reader who can't write", async () => {
 	const { browser, server } = page;
 	await browser.size(DESKTOP);

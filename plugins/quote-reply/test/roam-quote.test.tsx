@@ -44,6 +44,10 @@ async function drawn(hidden: typeof Composer) {
 	return { written, reply };
 }
 
+const never = () => {
+	throw new Error("changed");
+};
+
 const AS_TEXT = `> ${PASSAGE}\n\n`;
 
 it("quotes as text without Pi Roam's composer", async () => {
@@ -69,4 +73,15 @@ it("quotes as text once Pi Roam's composer fails, after it worked, and leaves th
 	await reply();
 	await waitFor(() => assert.deepEqual(written.value, [`made by Pi Roam\n${AS_TEXT}`]));
 	assert.match(document.querySelector("[aria-label=Message]")?.textContent ?? "gone", /^made by Pi Roam/);
+});
+
+it("quotes as text where Pi Roam's composer refuses every call", async () => {
+	const { written, reply } = await drawn(({ ref }) => {
+		useImperativeHandle(ref, () => ({ quote: never, fill: never, insert: never }));
+		return null;
+	});
+	await reply();
+	await waitFor(() => assert.deepEqual(written.value, [AS_TEXT]));
+	await reply();
+	await waitFor(() => assert.deepEqual(written.value, [AS_TEXT + AS_TEXT]));
 });

@@ -32,7 +32,11 @@ export function useRoamQuote(where: MentionWhere): {
 			reportError(error);
 			return [];
 		} finally {
-			handle.current?.fill("");
+			try {
+				handle.current?.fill("");
+			} catch (error) {
+				reportError(error);
+			}
 			flushSync(() => setOpen(false));
 		}
 	};

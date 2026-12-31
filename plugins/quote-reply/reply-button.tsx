@@ -101,12 +101,22 @@ function usePassage(conversation: Element, popup: { readonly current: Element | 
 			frame = window.requestAnimationFrame(update);
 		};
 		const look = () => {
+			if (performance.now() - changedAt > LOOKING_MS) {
+				stopLooking();
+				// A press whose click never came ends here too.
+				pressing = false;
+				update();
+				return;
+			}
 			if (pressing) return;
 			const range = dismissed ? undefined : selectedPassage(conversation);
-			if (!sameRange(range, shown)) {
-				changedAt = performance.now();
-				show(range);
-			} else if (performance.now() - changedAt > LOOKING_MS) stopLooking();
+			if (sameRange(range, shown)) return;
+			changedAt = performance.now();
+			show(range);
+		};
+		const startLooking = () => {
+			changedAt = performance.now();
+			if (looking === 0) looking = window.setInterval(look, LOOK_MS);
 		};
 		const stopLooking = () => {
 			window.clearInterval(looking);
@@ -116,6 +126,7 @@ function usePassage(conversation: Element, popup: { readonly current: Element | 
 			const target = event.target as Node;
 			pressing = popup.current?.contains(target) === true;
 			if (pressing) {
+				if (event.pointerType === "touch") startLooking();
 				// What is selected may have changed since it was last looked at. Nothing selected may be the tap's own doing.
 				const range = selectedPassage(conversation);
 				if (range !== undefined || page.getSelection()?.isCollapsed === false) show(range);
@@ -124,10 +135,7 @@ function usePassage(conversation: Element, popup: { readonly current: Element | 
 			touch = event.pointerType === "touch";
 			dragging = !touch && event.button === 0;
 			dismissed = false;
-			if (touch && conversation.contains(target)) {
-				changedAt = performance.now();
-				if (looking === 0) looking = window.setInterval(look, LOOK_MS);
-			}
+			if (touch && conversation.contains(target)) startLooking();
 			read();
 		};
 		const released = () => {
