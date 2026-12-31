@@ -1,6 +1,6 @@
 # pi-roam-plugins
 
-A collection of [Pi Roam](https://pi.dev) plugins I made. (For the pi CLI, see [pi-extensions](https://github.com/diegopetrucci/pi-extensions).)
+A collection of [Pi Roam](https://pi.dev) plugins I made. (Also see: [pi-extensions](https://github.com/diegopetrucci/pi-extensions).)
 
 ## Plugins
 
