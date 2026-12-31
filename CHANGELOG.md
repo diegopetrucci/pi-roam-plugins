@@ -2,6 +2,12 @@
 
 Notable user-facing changes to this package are listed here, newest first.
 
+## [0.5.0] - 2026-12-31
+
+- New: [`quote-reply`](./plugins/quote-reply) 0.1.0 quotes part of an answer. Select the text and press **Reply**: it goes into your message as a quote, and you write your reply below it.
+- It is on once the collection is installed or updated. A later version of Pi Roam may stop **Reply** from showing until the plugin is updated; nothing else is affected.
+- The other six plugins have no changes and keep their versions.
+
 ## [0.4.0] - 2026-12-31
 
 - [`notify`](./plugins/notify) 0.3.0: **a click on a notification opens its session**, on a Mac in the Pi Roam app and on your phone in the browser. On a Mac, notifications are grouped by session.
