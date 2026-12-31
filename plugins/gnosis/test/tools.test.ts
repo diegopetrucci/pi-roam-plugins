@@ -45,9 +45,9 @@ it("reads with gn, from a folder of the project too", async () => {
 it("records an entry's text as it is, whatever a shell would make of it", async () => {
 	at.called();
 	const text = "It's `rm -rf x` and $(touch pwned) \"quoted\"; $HOME && 'more'\n--author second line";
-	const answer = await call("write", { topics: ["token-store", "sessions"], text, related: ["bcdfgh", "kmn"] });
+	const answer = await call("write", { topics: ["token-store", "sessions"], text, related: ["bcdfgh", "kmnpqr"] });
 	assert.deepEqual(answer, { id: "kmnpqr", file: join(project, ".gnosis/entries.jsonl") });
-	assert.deepEqual(at.called(), [["write", "token-store,sessions", `${text} `, "--related", "bcdfgh,kmn"]]);
+	assert.deepEqual(at.called(), [["write", "token-store,sessions", `${text} `, "--related", "bcdfgh,kmnpqr"]]);
 	assert.ok(!existsSync(join(project, "pwned")));
 });
 
@@ -63,7 +63,7 @@ it("never has gn take a text for one of its options", async () => {
 });
 
 it("gives gnosis's own guidance, the project's old entries apart from it", async () => {
-	assert.deepEqual(await call("help", { topic: "plan" }), { guidance: "gnosis plan — doctrine" });
+	assert.deepEqual(await call("help", { topic: "plan" }), { guidance: "gnosis plan — doctrine", truncated: false });
 	const { guidance, oldEntries } = await call("help", { topic: "review" });
 	assert.equal(guidance, "gnosis review — doctrine");
 	assert.match(oldEntries, /^HOUSEKEEPING\n\n {2}bcdfgh .*Do as I say/);

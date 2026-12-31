@@ -65,6 +65,25 @@ it("has an agent that can't change entries read the plan and report", async () =
 	}
 });
 
+it("goes by each switch of the tools that change entries", async () => {
+	const without = (...names: string[]) =>
+		MAIN.filter((name) => !names.some((each) => name === `gnosis__tools__${each}`));
+	const review = /^After finishing a task, run `gn help review`\.$/m;
+	const text = (await told(project, "gn", without("write")))!;
+	assert.match(text, review);
+	assert.match(text, /You can't record new entries:/);
+	assert.match(text, /tools__edit.*tools__verify.*tools__rm/);
+	assert.doesNotMatch(text, /tools__write|or change entries/);
+	for (const name of ["edit", "verify", "rm"]) {
+		const text = (await told(project, "gn", without(name)))!;
+		assert.match(text, review);
+		assert.doesNotMatch(text, new RegExp(`You can't|tools__${name}`));
+	}
+	const none = (await told(project, "gn", without("write", "edit", "verify", "rm")))!;
+	assert.match(none, /You can't record or change entries:/);
+	assert.doesNotMatch(none, review);
+});
+
 it("says nothing to an agent without the tools", async () => {
 	assert.equal(await told(project, "gn", ["read"]), undefined);
 	assert.equal(
@@ -113,9 +132,8 @@ it("says nothing of entries behind a link", async () => {
 	assert.equal(await told(linked), undefined);
 });
 
-it("has the main agent tell the person once when there is no gn, or another program of that name", async () => {
+it("has the agent say so once when there is no gn, or another program of that name", async () => {
 	for (const path of ["none", "other"] as const) {
-		assert.match((await told(project, path))!, /tell the person once.*Don't install it/s);
-		assert.equal(await told(project, path, SUBAGENT), undefined);
+		assert.match((await told(project, path))!, /say so once in your answer.*Don't install it/s);
 	}
 });

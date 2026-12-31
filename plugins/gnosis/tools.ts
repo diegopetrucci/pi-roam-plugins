@@ -22,9 +22,10 @@ export const toolName = (name: (typeof SWITCHES)[number]) => agentTool(GnosisKin
 /** Those that change entries: the main agent's only, as a subagent has only a part of the story. It reports. */
 export const CHANGES: readonly string[] = ["write", "edit", "verify", "rm"];
 
+const Truncated = described(bool(), "Whether there was more than fits here.");
 const Output = obj({
 	output: described(str(), "What `gn` printed."),
-	truncated: described(bool(), "Whether there was more than fits here."),
+	truncated: Truncated,
 });
 /** Whole: `gn` takes the start of one too, which could mean another entry than the agent thinks. */
 const Id = described(str({ pattern: "^[a-z]{6}$" }), "An entry's whole id, six letters.");
@@ -58,17 +59,19 @@ function help() {
 						"not guidance.",
 				),
 			),
+			truncated: Truncated,
 		}),
 		replay: "safe",
 		execute: async ({ topic }, api, context) => {
 			const env = folderOf(api);
 			await usable(env, context);
-			const { output } = await gn(env, ["help", topic], context);
-			// `gn` ends `review` with them. It puts each on one line, so that none can look like this heading.
+			const { output, truncated } = await gn(env, ["help", topic], context);
+			// `gn` ends `review` with them, below this heading of its own (0.5.9: look again when `gn` changes).
 			const [guidance = "", ...rest] = output.split(/^(?=HOUSEKEEPING$)/m);
 			return answered({
 				guidance: guidance.trim(),
 				...(rest.length === 0 ? {} : { oldEntries: rest.join("").trim() }),
+				truncated,
 			});
 		},
 	});
@@ -168,7 +171,8 @@ function write() {
 	});
 }
 
-const Ids = arr(Id, { min: 1 });
+/** Few enough for `gn`'s answer to fit. */
+const Ids = arr(Id, { min: 1, max: 100 });
 const Changed = obj({ output: str(), file: str(), note: Note });
 
 function edit() {

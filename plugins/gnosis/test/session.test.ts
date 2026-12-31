@@ -16,6 +16,7 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
+import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { GnosisKind } from "../contract.ts";
 import { places } from "./places.ts";
@@ -79,14 +80,23 @@ it("tells the agent of the entries, runs its tools and follows the switches", as
 	assert.match(h.sections().get("codemode") ?? "", /gnosis__tools: A project's recorded decisions/);
 
 	const me = await owner(t, context);
-	const off = async (disabled: ("help" | "search")[]) => {
-		const { thing } = await asServer(async (ctx) => {
-			const place = { workspace: h.workspace, name: "Gnosis", by: { kind: "person", person: me.person } as const };
-			return makeThing(await ctx.get(Things, {}), GnosisKind, { ...place, input: { disabled } }, ctx);
-		});
+	const by = { kind: "person", person: me.person } as const;
+	const make = async (Kind: typeof GnosisKind, input: object) => {
+		const { thing } = await asServer(async (ctx) =>
+			// Cast: each kind's own input.
+			makeThing(await ctx.get(Things, {}), Kind, { workspace: h.workspace, name: "Off", input, by } as never, ctx),
+		);
 		await h.held(thing, () => true, context);
 	};
-	await off(["help", "search"]);
+	// Cast: a kind of switches too.
+	await make(CodingToolsKind as never, { disabled: ["write"] });
+	assert.match(
+		await script('return await tools.gnosis__tools__rm({ ids: ["bcdfgh"] })'),
+		/`write` is switched off here/,
+	);
+	assert.match(h.sections().get("gnosis") ?? "", /You can't record or change entries/);
+
+	await make(GnosisKind, { disabled: ["help", "search"] });
 	assert.match(
 		await script('return await tools.gnosis__tools__search({ query: "token" })'),
 		/gnosis__tools__search/,

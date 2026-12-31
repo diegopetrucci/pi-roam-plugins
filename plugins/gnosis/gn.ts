@@ -4,6 +4,7 @@ import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
 
 export const HOMEPAGE = "https://github.com/skorokithakis/gnosis";
 const MAX_OUTPUT = 48 * 1024;
+const MAX_ERRORS = 2_000;
 const TIMEOUT_SECONDS = 30;
 
 /** The folder `gn` keeps the working folder's entries in, `.gnosis` in it. */
@@ -80,7 +81,7 @@ async function run(env: ExecutionEnv, args: readonly string[], timeout: number, 
 			env: { NO_COLOR: "1" },
 			timeout,
 			onOutput: (text, _context, { stream }) => {
-				if (stream === "stderr") errors = (errors + text).slice(0, 2_000);
+				if (stream === "stderr") errors = (errors + text).slice(0, MAX_ERRORS + 1);
 				// One character more than is kept shows that there was more.
 				else output = (output + text).slice(0, MAX_OUTPUT + 1);
 			},
@@ -94,7 +95,7 @@ async function run(env: ExecutionEnv, args: readonly string[], timeout: number, 
 	return {
 		exitCode: result.value.exitCode,
 		output: output.slice(0, MAX_OUTPUT),
-		errors,
+		errors: errors.length > MAX_ERRORS ? `${errors.slice(0, MAX_ERRORS)}…` : errors,
 		truncated: output.length > MAX_OUTPUT,
 	};
 }
