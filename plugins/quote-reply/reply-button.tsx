@@ -64,6 +64,10 @@ function ReplyButton(props: { readonly conversation: Element; readonly where: Me
 /** A selected passage; `touch`: selected with a finger. A new object each time it may have moved on the screen. */
 type Passage = { readonly range: Range; readonly touch: boolean };
 
+/** How often a touch's selection is looked at, and for how long after a touch that selected nothing. */
+const LOOK_MS = 250;
+const TOUCH_MS = 10_000;
+
 /** The passage selected in `conversation`, once the mouse button is up; `close` forgets it. */
 function usePassage(conversation: Element, popup: { readonly current: Element | null }) {
 	const [passage, setPassage] = useState<Passage>();
@@ -72,50 +76,65 @@ function usePassage(conversation: Element, popup: { readonly current: Element | 
 		const window = page.defaultView!;
 		const listeners = new AbortController();
 		const options = { signal: listeners.signal, capture: true, passive: true };
+		// An iPhone can tell the page of a touch's start and then of nothing more, neither its end nor what it selected.
+		// So a touch starts looking at the selection now and then, and only a mouse's drag holds the button back.
 		let touch = false;
-		let selecting = false;
+		let dragging = false;
 		// From a press on Reply to its click: a tap can drop the selection in between.
 		let pressing = false;
 		let frame = 0;
+		let looking = 0;
+		let touchedAt = 0;
+		const update = () => {
+			if (pressing) return;
+			const range = dragging ? undefined : selectedPassage(conversation);
+			setPassage(range === undefined ? undefined : { range, touch });
+		};
 		const read = () => {
 			window.cancelAnimationFrame(frame);
-			frame = window.requestAnimationFrame(() => {
-				if (pressing) return;
-				const range = selecting ? undefined : selectedPassage(conversation);
-				setPassage(range === undefined ? undefined : { range, touch });
-			});
+			frame = window.requestAnimationFrame(update);
 		};
-		page.addEventListener(
-			"pointerdown",
-			(event) => {
-				pressing = popup.current?.contains(event.target as Node) === true;
-				if (pressing) return;
-				touch = event.pointerType === "touch";
-				selecting = !touch && event.button === 0;
-				read();
-			},
-			options,
-		);
-		const released = () => {
-			selecting = false;
+		/** Looks until nothing is selected any more and the last touch is long over. */
+		const look = () => {
+			update();
+			const over = selectedPassage(conversation) === undefined && performance.now() - touchedAt > TOUCH_MS;
+			if (over) stopLooking();
+		};
+		const stopLooking = () => {
+			window.clearInterval(looking);
+			looking = 0;
+		};
+		const pressed = (event: PointerEvent) => {
+			pressing = popup.current?.contains(event.target as Node) === true;
+			if (pressing) {
+				// The selection may have grown since it was last looked at.
+				const range = selectedPassage(conversation);
+				if (range !== undefined) setPassage({ range, touch });
+				return;
+			}
+			touch = event.pointerType === "touch";
+			dragging = !touch && event.button === 0;
+			if (touch) {
+				touchedAt = performance.now();
+				if (looking === 0) looking = window.setInterval(look, LOOK_MS);
+			}
 			read();
 		};
+		const released = () => {
+			dragging = false;
+			read();
+		};
+		const canceled = () => {
+			pressing = false;
+			released();
+		};
+		const clicked = () => {
+			pressing = false;
+		};
+		page.addEventListener("pointerdown", pressed, options);
 		page.addEventListener("pointerup", released, options);
-		page.addEventListener(
-			"pointercancel",
-			() => {
-				pressing = false;
-				released();
-			},
-			options,
-		);
-		page.addEventListener(
-			"click",
-			() => {
-				pressing = false;
-			},
-			options,
-		);
+		page.addEventListener("pointercancel", canceled, options);
+		page.addEventListener("click", clicked, options);
 		page.addEventListener("selectionchange", read, options);
 		page.addEventListener("scroll", read, options);
 		window.addEventListener("resize", read, options);
@@ -123,6 +142,7 @@ function usePassage(conversation: Element, popup: { readonly current: Element | 
 		return () => {
 			listeners.abort();
 			window.cancelAnimationFrame(frame);
+			stopLooking();
 		};
 	}, [conversation, popup]);
 	return { passage, close: useCallback(() => setPassage(undefined), []) };

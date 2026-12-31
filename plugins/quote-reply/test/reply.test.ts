@@ -39,7 +39,15 @@ const DRAFT = "document.querySelector('[data-message]').innerText.trimEnd()";
 
 let page: OpenedPage;
 before(async () => {
-	page = await openPage({ plugins: [PLUGIN, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP }, context);
+	page = await openPage(
+		{
+			plugins: [PLUGIN, TEST_MODEL_PROVIDER],
+			as: owner,
+			viewport: DESKTOP,
+			allowWarnings: "Pi Roam's model picker warns when a page is left before it is drawn",
+		},
+		context,
+	);
 	await openSession();
 });
 after(() => page?.close(context));
@@ -88,9 +96,12 @@ async function select(first: string, last = first): Promise<void> {
 	await mouse("mouseMoved", to);
 	assert.equal(await page.browser.evaluate(`document.querySelector(${JSON.stringify(REPLY)}) === null`), true);
 	await mouse("mouseReleased", to);
-	// By then the button has come, where it comes at all.
-	await page.browser.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
+	await frames();
 }
+
+/** By then what an event led to is drawn. */
+const frames = () =>
+	page.browser.evaluate("new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))");
 
 async function tap([x, y]: readonly [number, number]): Promise<void> {
 	await page.browser.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
@@ -187,6 +198,41 @@ it("shows Reply at the foot of the transcript for a finger", async () => {
 	await browser.wait(`${DRAFT}.startsWith("> ")`);
 	assert.equal(await browser.evaluate("document.activeElement.matches('[data-message]')"), true);
 	await shot("phone-message");
+});
+
+// As an iPhone does it (Safari 27.2): after the start of the touch that selects, the page is told nothing more.
+it("finds a finger's selection by itself, without any event after the touch's start", async () => {
+	const { browser } = page;
+	await browser.size(PHONE);
+	await openSession();
+	const choose = (end: number) =>
+		browser.evaluate(`(() => {
+			const text = document.querySelector("${TEXT} li").firstChild;
+			getSelection().setBaseAndExtent(text, 0, text, ${end});
+		})()`);
+	// Before the plugin's own listeners, which are on the document.
+	await browser.evaluate(`(() => {
+		window.told = new AbortController();
+		for (const name of ["selectionchange", "touchmove", "touchend", "touchcancel", "pointermove", "pointerup", "pointercancel", "scroll"])
+			window.addEventListener(name, (event) => event.stopImmediatePropagation(), { capture: true, signal: told.signal });
+	})()`);
+	const { from } = await ends(`${TEXT} li`);
+	await browser.call("Input.dispatchTouchEvent", {
+		type: "touchStart",
+		touchPoints: [{ x: from[0], y: from[1] }],
+	});
+	await browser.evaluate("window.dispatchEvent(new Event('blur'))");
+	await frames();
+	await choose("Copy".length);
+	await browser.settled(REPLY);
+	await choose("Copy the manifest".length);
+	await browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+	await browser.evaluate("told.abort()");
+	const button = await browser.box(REPLY);
+	await tap([button.x + button.width / 2, button.y + button.height / 2]);
+	await gone();
+	assert.equal(await browser.evaluate(DRAFT), "> Copy the manifest");
+	assert.deepEqual(browser.errors, []);
 });
 
 it("shows nothing once Pi Roam marks its answers otherwise, nor to a reader who can't write", async () => {
