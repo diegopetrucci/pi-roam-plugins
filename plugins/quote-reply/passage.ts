@@ -4,7 +4,7 @@
 /** A conversation: its transcript and its composer. */
 export const CONVERSATION = "[data-attach-drop]";
 /** The text of an answer, or of another agent's message. What people write is drawn without it. */
-const ANSWER = "[data-transcript-markdown]";
+export const ANSWER = "[data-transcript-markdown]";
 
 /** The passage selected in one answer of `conversation`; none for any other selection. */
 export function selectedPassage(conversation: Element): Range | undefined {

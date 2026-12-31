@@ -88,6 +88,10 @@ it("keeps code as code, a formula as its TeX, and words as they read", () => {
 	};
 	assert.equal(text("<p>a <code data-at>*b*</code></p>"), "`*b*`");
 	assert.equal(text('<p data-at>is <span data-tex="$x^2$"><i aria-hidden="true">x2</i></span></p>'), "is $x^2$");
+	assert.equal(text("<p>a <code data-at> x </code></p>"), "`  x  `");
+	assert.equal(text("<p data-at>a <strong>two </strong>b</p>"), "a **two** b");
+	assert.equal(text('<p data-at>a <a href="https://a.b/c(d">x</a></p>'), "a [x](<https://a.b/c(d>)");
+	assert.equal(text("<blockquote data-at><p>a</p><p>b</p></blockquote>"), "> a\n>\n> b");
 	assert.equal(text("<p data-at>*a* &lt;b&gt; [c](d)</p>"), "*a* <b> [c](d)");
 	assert.ok(text(`<pre data-at>${"`a\n".repeat(200_000)}b</pre>`).startsWith("```\n`a\n"));
 });

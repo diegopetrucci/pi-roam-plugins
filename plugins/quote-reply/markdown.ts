@@ -16,7 +16,7 @@ export function markdownOf(range: Range): string {
 	const whole =
 		at.closest("[data-tex], pre") ??
 		at.closest("code") ??
-		(at.matches("ul, ol") ? at : at.matches("table, thead, tbody, tr") ? at.closest("table") : null);
+		(at.matches("ul, ol, blockquote") ? at : at.matches("table, thead, tbody, tr") ? at.closest("table") : null);
 	return (whole === null ? contents(at, range) : write(whole, range).text).trim();
 }
 
@@ -51,16 +51,17 @@ function write(node: Node, range: Range): Piece {
 	if (text.trim() === "") return inline(text);
 	switch (tag) {
 		case "strong":
-			return inline(`**${text}**`);
+			return inline(marked("**", text));
 		case "em":
-			return inline(`*${text}*`);
+			return inline(marked("*", text));
 		case "del":
-			return inline(`~~${text}~~`);
+			return inline(marked("~~", text));
 		case "code":
 			return inline(codeSpan(text));
 		case "a": {
 			const href = node.getAttribute("href");
-			return inline(href === null || href === text ? text : `[${text}](${href})`);
+			if (href === null || href === text) return inline(text);
+			return inline(`[${text}](${/[()\s]/.test(href) ? `<${href}>` : href})`);
 		}
 		case "blockquote":
 			return block(quoted(text));
@@ -74,6 +75,9 @@ function write(node: Node, range: Range): Piece {
 	const level = /^h([2-6])$/.exec(tag)?.[1];
 	return level === undefined ? inline(text) : block(`${"#".repeat(Number(level) - 1)} ${text}`);
 }
+
+/** `text` between two of `mark`, the spaces at its ends outside: marks beside a space mark nothing. */
+const marked = (mark: string, text: string): string => text.replace(/\S(?:[\s\S]*\S)?/, (words) => mark + words + mark);
 
 const inline = (text: string): Piece => ({ text, gap: "" });
 const block = (text: string): Piece => ({ text, gap: "\n\n" });
@@ -117,7 +121,8 @@ function code(text: string): Piece {
 
 function codeSpan(text: string): string {
 	const ticks = "`".repeat(longestTicks(text) + 1);
-	const space = /^`|`$/.test(text) ? " " : "";
+	// Markdown takes one space off both ends.
+	const space = /^`|`$|^ [\s\S]*\S[\s\S]* $/.test(text) ? " " : "";
 	return ticks + space + text + space + ticks;
 }
 

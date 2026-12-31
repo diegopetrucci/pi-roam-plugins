@@ -257,6 +257,28 @@ it("shows Reply at the foot of the transcript for a finger", async () => {
 	await shot("phone-message");
 });
 
+it("shows Reply in sight for a passage of a code block taller than the screen", async () => {
+	const { browser } = page;
+	await browser.size(PHONE);
+	await openSession([`Run this:\n\n\`\`\`\n${"line of code\n".repeat(80)}\`\`\``]);
+	const code = `${TEXT} pre code`;
+	const lines = 80;
+	// Up to where the block goes on below the screen, by the wheel: the transcript would go back to its end otherwise.
+	await browser.call("Input.dispatchMouseEvent", { type: "mouseWheel", x: 200, y: 400, deltaX: 0, deltaY: -700 });
+	await browser.wait(`document.querySelector("${code}").getBoundingClientRect().bottom > innerHeight + 100`);
+	const block = await browser.box(code);
+	await tap([block.x + 5, 400]);
+	await browser.evaluate(`(() => {
+		const text = document.querySelector("${code}").firstChild;
+		const from = Math.floor((400 - ${block.y}) / ${block.height / lines}) * "line of code\\n".length;
+		getSelection().setBaseAndExtent(text, from, text, from + 4);
+	})()`);
+	await browser.settled(REPLY);
+	const button = await browser.box(REPLY);
+	const field = await browser.box("[data-composer-field]");
+	assert.ok(button.y > 400 && button.y + button.height <= field.y, "between the passage and the composer");
+});
+
 // As an iPhone does it (Safari 27.2): after the start of the touch that selects, the page is told nothing more.
 it("finds a finger's selection by itself, without any event after the touch's start", async () => {
 	const { browser } = page;

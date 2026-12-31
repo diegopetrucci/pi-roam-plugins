@@ -8,7 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom";
 import { markdownOf, quoted } from "./markdown.ts";
 import { messages } from "./messages.ts";
-import { CONVERSATION, elementAt, selectedPassage } from "./passage.ts";
+import { ANSWER, CONVERSATION, elementAt, selectedPassage } from "./passage.ts";
 import styles from "./reply-button.module.css";
 import { useRoamQuote } from "./roam-quote.tsx";
 
@@ -194,7 +194,9 @@ function place(popup: HTMLElement, { range, touch }: Passage): void {
 	const lines = [...range.getClientRects()].filter(({ width, height }) => width > 0 && height > 0);
 	const first = lines[0];
 	const last = lines.at(-1);
-	const view = scrollerOf(elementAt(range.startContainer)).getBoundingClientRect();
+	// From the answer on: a code block or a table in it scrolls by itself.
+	const start = elementAt(range.startContainer);
+	const view = scrollerOf(start.closest(ANSWER) ?? start).getBoundingClientRect();
 	const shown = first !== undefined && last !== undefined && last.bottom > view.top && first.top < view.bottom;
 	popup.style.visibility = shown ? "visible" : "hidden";
 	if (!shown) return;
