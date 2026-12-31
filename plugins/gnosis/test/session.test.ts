@@ -67,25 +67,26 @@ async function script(code: string): Promise<string> {
 
 it("tells the agent of the entries, runs its tools and follows the switches", async () => {
 	const said = await script(
-		'const { output } = await tools.gnosis__tools__search({ query: "token" }); ' +
-			'return [output, await tools.gnosis__tools__write({ topics: ["token-store"], text: "`a` $(b)" })];',
+		'const { guidance } = await tools.gnosis__tools__help({ topic: "plan" }); const { output } = await tools.gnosis__tools__search({ query: "token" }); ' +
+			'return [guidance, output, await tools.gnosis__tools__write({ topics: ["token-store"], text: "`a` $(b)" })];',
 	);
+	assert.match(said, /gnosis plan — doctrine/);
 	assert.match(said, /Rejected Redis/);
 	assert.match(said, /kmnpqr/);
 	assert.ok(said.includes(join(at.root, "project/.gnosis/entries.jsonl")), said);
-	assert.match(h.sections().get("gnosis") ?? "", /^<gnosis>\nThis project keeps decisions/);
+	assert.match(h.sections().get("gnosis") ?? "", /^<gnosis>\nAt the start of any task, run `gn help plan`/);
 	assert.match(h.sections().get("gnosis") ?? "", /tools\.gnosis__tools__write/);
 	assert.match(h.sections().get("codemode") ?? "", /gnosis__tools: A project's recorded decisions/);
 
 	const me = await owner(t, context);
-	const off = async (disabled: ("search" | "write")[]) => {
+	const off = async (disabled: ("help" | "search")[]) => {
 		const { thing } = await asServer(async (ctx) => {
 			const place = { workspace: h.workspace, name: "Gnosis", by: { kind: "person", person: me.person } as const };
 			return makeThing(await ctx.get(Things, {}), GnosisKind, { ...place, input: { disabled } }, ctx);
 		});
 		await h.held(thing, () => true, context);
 	};
-	await off(["search", "write"]);
+	await off(["help", "search"]);
 	assert.match(
 		await script('return await tools.gnosis__tools__search({ query: "token" })'),
 		/gnosis__tools__search/,

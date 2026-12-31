@@ -6,24 +6,32 @@ export const HOMEPAGE = "https://github.com/skorokithakis/gnosis";
 const MAX_OUTPUT = 48 * 1024;
 const TIMEOUT_SECONDS = 30;
 
-/** The folder `gn` keeps the entries of the working folder in, `.gnosis` in it, and whether that exists. */
-export type Project = { readonly root: string; readonly hasEntries: boolean };
+/** The folder `gn` keeps the working folder's entries in, `.gnosis` in it. */
+export type Project = {
+	readonly root: string;
+	/** `linked`: `.gnosis` or its file is a link, which could lead to another project's entries. They aren't used. */
+	readonly entries: "none" | "linked" | "there";
+};
 
 /** Finds it as `gn` does: the nearest folder upwards with one of these in it, else the working folder. */
 export async function projectOf(env: ExecutionEnv, context: Context): Promise<Project> {
-	const folders = await foldersUp(env, ".", context);
+	const folders = await foldersUp(env, context);
 	for (const root of folders) {
 		const [gnosis, git, jj] = await Promise.all(
-			[".gnosis", ".git", ".jj"].map((name) => existsIn(env, root, name, context)),
+			[".gnosis", ".git", ".jj"].map((name) => kindOf(env, [root, name], context)),
 		);
-		if (gnosis || git || jj) return { root, hasEntries: gnosis === true };
+		if (gnosis !== undefined) {
+			const file = await kindOf(env, [root, ".gnosis", "entries.jsonl"], context);
+			return { root, entries: gnosis === "symlink" || file === "symlink" ? "linked" : "there" };
+		}
+		if (git !== undefined || jj !== undefined) return { root, entries: "none" };
 	}
-	return { root: folders[0] ?? env.cwd, hasEntries: false };
+	return { root: folders[0] ?? env.cwd, entries: "none" };
 }
 
-/** `folder` and every folder above it. */
-export async function foldersUp(env: ExecutionEnv, folder: string, context: Context): Promise<string[]> {
-	const start = await env.absolutePath(folder, context);
+/** The working folder and every folder above it. */
+async function foldersUp(env: ExecutionEnv, context: Context): Promise<string[]> {
+	const start = await env.absolutePath(".", context);
 	if (!start.ok) return [];
 	const folders = [start.value];
 	for (;;) {
@@ -33,20 +41,25 @@ export async function foldersUp(env: ExecutionEnv, folder: string, context: Cont
 	}
 }
 
-async function existsIn(env: ExecutionEnv, folder: string, name: string, context: Context): Promise<boolean> {
-	const path = await env.joinPath([folder, name], context);
-	if (!path.ok) return false;
-	const exists = await env.exists(path.value, context);
-	return exists.ok && exists.value;
+/** What is at the path, a link not followed; `undefined`: nothing. */
+async function kindOf(env: ExecutionEnv, parts: string[], context: Context) {
+	const path = await env.joinPath(parts, context);
+	const info = path.ok ? await env.fileInfo(path.value, context) : path;
+	return info.ok ? info.value.kind : undefined;
 }
-
 /** Whether `gn` is there and is gnosis: Chromium's build tool has the same name. */
 export async function hasGn(env: ExecutionEnv, context: Context): Promise<boolean> {
 	const said = await run(env, ["help", "plan"], 5, context);
 	return "exitCode" in said && said.exitCode === 0 && /\bgnosis\b/.test(said.output);
 }
 
-/** What `gn` with `args` says. Without a shell, so that nothing in `args` is read as a command. */
+/**
+ * `text` as an argument that `gn` can't take for one of its options: it compares whole arguments with `--author` and the
+ * like, knows no `--`, and drops the space.
+ */
+export const asText = (text: string) => `${text} `;
+
+/** What `gn` with `args` says, `note` what it warns of. Without a shell, so that nothing in `args` is read as a command. */
 export async function gn(env: ExecutionEnv, args: readonly string[], context: Context) {
 	const said = await run(env, args, TIMEOUT_SECONDS, context);
 	if ("failure" in said)
@@ -55,7 +68,7 @@ export async function gn(env: ExecutionEnv, args: readonly string[], context: Co
 			`\`gn\` can't be run on this machine (${said.failure}). If it isn't installed, a person can install it: ${HOMEPAGE}`,
 		);
 	if (said.exitCode !== 0) throw invalid("args", said.errors.trim() || `\`gn\` failed (exit code ${said.exitCode})`);
-	return { output: said.output, truncated: said.truncated };
+	return { output: said.output, truncated: said.truncated, note: said.errors.trim() };
 }
 
 async function run(env: ExecutionEnv, args: readonly string[], timeout: number, context: Context) {

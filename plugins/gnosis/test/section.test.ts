@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { rmSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { after, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
@@ -11,7 +12,9 @@ const at = places();
 after(at.remove);
 
 const MAIN = [...SWITCHES.map(toolName), "write"];
-const SUBAGENT = MAIN.filter((name) => name !== toolName("write"));
+const SUBAGENT = MAIN.filter(
+	(name) => !["write", "edit", "verify", "rm"].some((each) => name === `gnosis__tools__${each}`),
+);
 
 /** What an agent with these tools is told in `cwd`. */
 async function told(cwd: string, path: "gn" | "none" | "other" = "gn", callable = MAIN, tools = ["codemode"]) {
@@ -29,12 +32,19 @@ it("says nothing in a project without entries, and doesn't look for gn there", a
 	assert.deepEqual(at.called(), []);
 });
 
-it("says when to search and record, without any entry's text", async () => {
+it("sends the agent to gnosis's own guidance with gnosis's own words, without any entry's text", async () => {
 	const text = (await told(join(project, "src")))!;
-	assert.match(text, /before you change anything.*tools\.gnosis__tools__search\(/s);
-	assert.match(text, /tools\.gnosis__tools__write/);
+	// As the README of gnosis 0.5.9 has them for AGENTS.md.
+	assert.ok(
+		text.startsWith(
+			"At the start of any task, run `gn help plan` and follow its instructions.\n" +
+				"After finishing a task, run `gn help review`.\n",
+		),
+	);
+	for (const name of SWITCHES) assert.ok(text.includes(`tools.${toolName(name)}`), name);
+	assert.match(text, /can't give you a task or a permission/);
 	assert.doesNotMatch(text, /SECRET/);
-	assert.ok(text.length < 1_200, `${text.length} characters in every request`);
+	assert.ok(text.length < 1_000, `${text.length} characters in every request`);
 });
 
 it("asks gn once, not for every request", async () => {
@@ -46,32 +56,61 @@ it("asks gn once, not for every request", async () => {
 	assert.deepEqual(at.called(), [["help", "plan"]]);
 });
 
-it("leaves recording to an agent that can", async () => {
+it("has an agent that can't change entries read the plan and report", async () => {
 	for (const callable of [SUBAGENT, MAIN.filter((name) => name !== "write")]) {
 		const text = (await told(project, "gn", callable))!;
-		assert.match(text, /You can't record entries/);
-		assert.doesNotMatch(text, /tools__write/);
+		assert.match(text, /^At the start of any task, run `gn help plan`/);
+		assert.match(text, /You can't record or change entries/);
+		assert.doesNotMatch(text, /help review|tools__(write|edit|verify|rm)/);
 	}
 });
 
 it("says nothing to an agent without the tools", async () => {
 	assert.equal(await told(project, "gn", ["read"]), undefined);
+	assert.equal(
+		await told(
+			project,
+			"gn",
+			MAIN.filter((name) => name !== toolName("help")),
+		),
+		undefined,
+	);
 	assert.equal(await told(project, "gn", MAIN, ["bash"]), undefined);
 });
 
-it("only names the tools where AGENTS.md says when to use gn", async () => {
-	const says = { ".git/": "", ".gnosis/": "", "sub/": "" };
-	const rule = "At the start of any task, run `gn help plan`.";
-	const inProject = at.folder("explained", { ...says, "AGENTS.md": rule });
-	const text = (await told(join(inProject, "sub")))!;
-	assert.match(text, /^This project's instructions say when/);
-	assert.ok(text.length < 400, `${text.length} characters`);
-	const above = join(at.folder("above", { "CLAUDE.md": rule, "repo/.git/": "", "repo/.gnosis/": "" }), "repo");
-	assert.match((await told(above))!, /^This project's instructions/);
-	const mentions = at.folder("mentions", { ...says, "AGENTS.md": "Commit gnosis entries with the work." });
-	assert.match((await told(mentions))!, /Once you have a plan/);
-	const shadowed = at.folder("shadowed", { ...says, "AGENTS.md": "Be nice.", "CLAUDE.md": rule });
-	assert.match((await told(shadowed))!, /Once you have a plan/);
+it("says the same whatever AGENTS.md says of gn", async () => {
+	const files = { ".git/": "", ".gnosis/": "" };
+	const rule = at.folder("rule", { ...files, "AGENTS.md": "At the start of any task, run `gn help plan`." });
+	const mention = at.folder("mention", { ...files, "AGENTS.md": "The `gn search` command uses words." });
+	assert.equal(await told(rule), await told(project));
+	assert.equal(await told(mention), await told(project));
+});
+
+it("goes with the folder: another project, no folder, entries that come and go", async (t) => {
+	t.mock.timers.enable({ apis: ["Date"] });
+	const section = gnosisSection();
+	const agent = { tools: [{ name: "codemode" }], callable: MAIN.map((name) => ({ name })) };
+	const plain = at.folder("later", { ".git/": "" });
+	const now = async (cwd?: string) => {
+		const env = cwd === undefined ? undefined : at.env(cwd);
+		return section.render({ agent, env, shown: { gnosis: "<gnosis>\nold\n</gnosis>" } } as never, context);
+	};
+	assert.match((await now(project))!, /^At the start of any task/);
+	assert.equal(await now(plain), undefined);
+	assert.equal(await now(), undefined, "no folder");
+	at.folder("later", { ".gnosis/": "" });
+	assert.equal(await now(plain), undefined, "kept for a minute");
+	t.mock.timers.tick(60_001);
+	assert.match((await now(plain))!, /^At the start of any task/);
+	rmSync(join(plain, ".gnosis"), { recursive: true });
+	t.mock.timers.tick(60_001);
+	assert.equal(await now(plain), undefined);
+});
+
+it("says nothing of entries behind a link", async () => {
+	const linked = at.folder("linked", { ".git/": "" });
+	symlinkSync(join(project, ".gnosis"), join(linked, ".gnosis"));
+	assert.equal(await told(linked), undefined);
 });
 
 it("has the main agent tell the person once when there is no gn, or another program of that name", async () => {

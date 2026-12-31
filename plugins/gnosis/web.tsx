@@ -14,11 +14,15 @@ export default defineFacet((_host, self) => {
 		note: messages.message("note"),
 		hiddenLine: messages.message("hidden"),
 		labels: {
-			search: { label: messages.message("search"), line: messages.message("searchLine") },
+			help: { label: messages.message("help"), line: messages.message("helpLine") },
+			search: { label: messages.message("search") },
 			show: { label: messages.message("show") },
 			latest: { label: messages.message("latest") },
 			topics: { label: messages.message("topics") },
 			write: { label: messages.message("write") },
+			edit: { label: messages.message("edit") },
+			verify: { label: messages.message("verify") },
+			rm: { label: messages.message("rm") },
 		},
 	});
 });

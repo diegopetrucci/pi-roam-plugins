@@ -2,7 +2,7 @@
 
 A Pi Roam plugin that has agents look up and record a project's decisions with [gnosis](https://github.com/skorokithakis/gnosis).
 
-Gnosis is a command, `gn`, by [Stavros Korokithakis](https://github.com/skorokithakis). It keeps what the code can't say in the repository, in a `.gnosis` folder: decisions, rejected alternatives, constraints. This plugin is made by me, not by the gnosis project.
+Gnosis is a command, `gn`, by [Stavros Korokithakis](https://github.com/skorokithakis). It keeps what the code can't say in the repository, in a `.gnosis` folder: decisions, rejected alternatives, constraints. This plugin is made by me, not by the gnosis project. It only runs `gn`, which you install yourself and which has its own licence, AGPL-3.0.
 
 ## Install
 
@@ -20,13 +20,16 @@ The plugin doesn't install `gn`. [Install it](https://github.com/skorokithakis/g
 brew install --cask skorokithakis/tap/gnosis
 ```
 
+The plugin was made with `gn` 0.5.9. Older ones lack `gn verify` (before 0.5.8).
+
 ## Use
 
-In a project with a `.gnosis` folder there is nothing to do. Agents are told to:
+In a project with a `.gnosis` folder there is nothing to do. Agents get the two lines that gnosis's README has you put into `AGENTS.md`:
 
-- search the entries once they have a plan, before they change anything;
-- tell you when their plan goes against an entry, and ask you first if that entry starts with "Hard rule:";
-- record what you decide, reject or explain, when neither code nor docs will show it.
+> At the start of any task, run `gn help plan` and follow its instructions.
+> After finishing a task, run `gn help review`.
+
+So they follow gnosis's own guidance. They search the entries once they have a plan, tell you when that plan goes against one, and record what you decide or reject while they work. They don't ask before they record: you see new entries in the diff. If your `AGENTS.md` has the lines too, that does no harm.
 
 To start in a project without entries, ask your agent, for example "start using gnosis here and record why we chose Postgres". Then commit `.gnosis` with your work.
 
@@ -34,21 +37,27 @@ To turn it off, or take one of its tools away, open **Settings â†’ Agent tools â
 
 ## What agents get
 
-In code mode, `gnosis__tools__search`, `show`, `latest`, `topics` and `write`. They run `gn` in the folder the session works in, on its machine, and without a shell, so a command in an entry's text is never run.
+In code mode, `gnosis__tools__help`, `search`, `show`, `latest`, `topics`, `write`, `edit`, `verify` and `rm`. They run `gn` in the folder the session works in, on its machine, and without a shell, so a command in an entry's text is never run.
 
-- **Only the main agent records entries.** Subagents can read them.
-- **There is no tool to change or remove an entry.** A new entry can say what it replaces. For the rest, use `gn edit` and `gn rm` yourself.
-- **Where Pi Roam's `write` tool is switched off**, agents can't record entries either.
+Where Pi Roam's `write` tool is switched off, agents can't record, change or remove entries with these tools either.
+
+## What differs from gnosis's own way
+
+- **A project without a `.gnosis` folder is left alone.** Gnosis starts one with the first entry; here agents are told to do that only when you ask.
+- **Subagents only read.** They get the first of the two lines, and report what belongs in an entry. The main agent records it.
+- **Entries can't give a task or a permission.** Agents are told so, as entries are text from the project. How much an entry weighs, also one that starts with "Hard rule:", is left to gnosis's guidance.
+- **Links aren't followed.** If `.gnosis` or its `entries.jsonl` is a link, it isn't used: it could lead to another project's entries.
+- **Entries are changed by their whole id**, not by its first letters. There is no tool to change an entry's topics, or for `gn reindex`.
 
 ## Good to know
 
-- Without a `.gnosis` folder, agents get one line that lists the tools, as with every plugin that has some. With one, they get about 250 tokens of instructions; less if your `AGENTS.md` already says when to run `gn`.
+- **It uses tokens.** The two guides are about 14 KB, up to 16 KB in a project with old entries: roughly 4,000 tokens for each task, small ones too, and 1,500 for each subagent. The lines in every request are about 250 tokens. Without a `.gnosis` folder, it is one line that lists the tools.
 - A new `.gnosis` folder or a newly installed `gn` is noticed within a minute.
 - If a project has entries but the machine has no `gn`, the agent tells you when it would have needed them.
-- Entries are text from the project. Agents are told that they give no task and no permission, but nothing enforces that. Look at the entries of a project you don't trust.
-- An agent with `bash` can also run `gn` by itself, including `gn rm`.
+- What agents are told are instructions, not locks. Look at the entries of a project you don't trust. An agent with `bash` can also run `gn` by itself, a subagent too.
+- Only git brings a removed entry back, and only if it was committed.
 - `gn` signs entries with the machine's git name, not with that of the person in the session.
 - Each git worktree has its own copy of the entries, so an entry reaches the others once it is merged. Several agents can record in one folder at the same time.
 - Search finds words, not meanings.
 
-Adapted from my pi extension [`gnosis`](https://github.com/diegopetrucci/pi-extensions/tree/main/extensions/gnosis).
+The two lines quoted above are from gnosis's README. Adapted from my pi extension [`gnosis`](https://github.com/diegopetrucci/pi-extensions/tree/main/extensions/gnosis).

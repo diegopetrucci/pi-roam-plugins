@@ -2,7 +2,7 @@
 import { toolSwitches } from "@earendil-works/pi-roam/v1/harness";
 import { gnosisPlugin } from "./plugin.ts";
 
-/** Without `search`, agents aren't told of a project's entries either (`section.ts`). */
-export const SWITCHES = ["search", "show", "latest", "topics", "write"] as const;
+/** Without `help`, agents aren't told of a project's entries either (`section.ts`). */
+export const SWITCHES = ["help", "search", "show", "latest", "topics", "write", "edit", "verify", "rm"] as const;
 
 export const GnosisKind = gnosisPlugin.thing("tools", toolSwitches(SWITCHES, "Gnosis"));
