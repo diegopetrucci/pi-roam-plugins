@@ -10,7 +10,7 @@ pi-roam plugin install npm:pi-roam-contrarian
 
 You can also paste `npm:pi-roam-contrarian` into **Add plugin** on the Plugins page.
 
-**Using the Mac app?** It [can't install from npm yet](https://github.com/diegopetrucci/pi-roam-plugins/issues/4). Paste `git:github.com/diegopetrucci/pi-roam-plugins` into **Add plugin** instead. This installs the whole collection and follows `main`, so you may get changes before they are released.
+**Using the Mac app?** It [can't install from npm yet](https://github.com/diegopetrucci/pi-roam-plugins/issues/4). Paste `git:github.com/diegopetrucci/pi-roam-plugins@release` into **Add plugin** instead. This installs the whole collection and follows its latest release.
 
 ## Use
 

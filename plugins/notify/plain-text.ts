@@ -1,6 +1,7 @@
 // Text for a notification: what anyone wrote, made safe and short, and an answer's Markdown made plain. It turns answers
 // into the same words as the pi extension `notify` (github.com/diegopetrucci/pi-extensions), so a change here belongs
-// there too. The text may be made to do harm or to take long: every pattern here takes about as long as its text is.
+// there too: extensions/notify/notification-text.ts, last matched at its commit c61b5d0 (#396). The text may be made to
+// do harm or to take long: every pattern here takes about as long as its text is.
 
 // A terminal's OSC and other string sequences with their content, then CSI sequences, then two-character ones.
 const TERMINAL_SEQUENCE =
@@ -89,20 +90,73 @@ function removeComments(line: string, startsInComment: boolean): { text: string;
 	}
 }
 
+/**
+ * `text` with its inline links made simple. "unwrap" puts a link that goes over several lines on one, before the text is
+ * read line by line; "label" leaves of each link its text only, once code is out of the way.
+ */
+function inlineLinks(text: string, mode: "unwrap" | "label"): string {
+	if (!text.includes("](") || (mode === "unwrap" && !text.includes("\n"))) return text;
+	// Escapes and pairs of brackets are found once, so many unfinished links don't take long either.
+	const pairs = new Map<number, number>();
+	const open: number[] = [];
+	for (const { 0: mark, index } of text.matchAll(/\\[\\()]|[()\n]/g)) {
+		if (mark.startsWith("\\")) pairs.set(index, index + 1);
+		else if (mark === "\n") open.length = 0;
+		else if (mark === "(") open.push(index);
+		else if (open.length > 0) pairs.set(open.pop()!, index);
+	}
+
+	const opening = /!?\[([^[\]\n]*)\]\( *(?:\n *)?/g;
+	const ending =
+		/(?:(?: +| *\n *)(?:"(?:\\[^\n]|[^"\\\n])*"|'(?:\\[^\n]|[^'\\\n])*'|\((?:\\[^\n]|[^()\\\n])*\)))? *(?:\n *)?\)/y;
+
+	/** Where the link ends whose address starts at `start`; undefined for no link. */
+	function linkEnd(start: number): number | undefined {
+		if (mode === "unwrap" && (text[start] === ")" || text[start] === "\n")) return undefined;
+		for (let i = start; i < text.length; i++) {
+			const close = pairs.get(i);
+			if (close !== undefined) i = close;
+			else if (text[i] === "(") return undefined;
+			else if (text[i] === ")") return i + 1;
+			else if (text[i] === " " || text[i] === "\n") {
+				ending.lastIndex = i;
+				if (ending.test(text)) return ending.lastIndex;
+				if (mode === "unwrap") return undefined;
+			}
+		}
+		// An address that doesn't end is left out on its own line only.
+		return mode === "label" ? text.length : undefined;
+	}
+
+	let result = "";
+	let position = 0;
+	while (true) {
+		const found = opening.exec(text);
+		if (found === null) return result + text.slice(position);
+		const end = linkEnd(opening.lastIndex);
+		if (end === undefined) continue;
+		const link = text.slice(found.index, end);
+		if (mode === "unwrap" && /\n *(?:~~~|```)/.test(link)) continue;
+		result += text.slice(position, found.index) + (mode === "unwrap" ? link.replaceAll("\n", " ") : found[1]!);
+		position = opening.lastIndex = end;
+	}
+}
+
 /** `markdown`, of one line, without its marks: a link keeps its text, code everything in it. */
 function plainInline(markdown: string): string {
 	// Control characters are gone by now: NUL marks what the later patterns must leave alone.
 	const kept: string[] = [];
 	const keep = (text: string) => `\0${kept.push(text) - 1}\0`;
-	return markdown
+	const literal = markdown
 		.replace(
 			/\\([!-/:-@[-`{-~])|(?<!`)(`+)(?!`)(.+?)(?<!`)\2(?!`)/g,
 			(_all, character: string | undefined, _ticks, code: string) => keep(character ?? code.trim()),
 		)
 		.replace(/<((?:https?:\/\/|mailto:)[^\s<>]+)>/g, (_all, address: string) => keep(address))
 		.replace(TAG, " ")
-		.replace(/\[\^[^[\]]*\]/g, "")
-		.replace(/!?\[([^[\]]*)\](?:\((?:[^()]|\([^()]*\))*(?:\)|$)|\[[^[\]]*\])/g, "$1")
+		.replace(/\[\^[^[\]]*\]/g, "");
+	return inlineLinks(literal, "label")
+		.replace(/!?\[([^[\]]*)\]\[[^[\]]*\]/g, "$1")
 		.replace(/~~(?=\S)(.+?)(?<=\S)~~/g, "$1")
 		.replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "$1")
 		.replace(/(?<![\p{L}\p{N}_])__(?=\S)(.+?)(?<=\S)__(?![\p{L}\p{N}_])/gu, "$1")
@@ -111,9 +165,11 @@ function plainInline(markdown: string): string {
 		.replace(/\0(\d+)\0/g, (_all, index) => kept[Number(index)]!);
 }
 
+const RULE = /^([-*_])(?:\s*\1){2,}$/;
+
 function plainLine(line: string): string {
 	// A rule, a heading's underline, a link's address.
-	if (/^([-*_])(?:\s*\1){2,}$/.test(line) || /^(?:=+|--)$/.test(line) || /^\[[^\]]+\]:\s/.test(line)) return "";
+	if (RULE.test(line) || /^(?:=+|--)$/.test(line) || /^\[[^\]]+\]:\s/.test(line)) return "";
 	if (line.startsWith("|")) {
 		if (/^[\s|:-]+$/.test(line)) return "";
 		const cells = line.split("|").map((cell) => cell.trim());
@@ -141,15 +197,41 @@ export function plainExcerpt(markdown: string, max: number): string {
 	let code = "";
 	let fence: string | undefined;
 	let inComment = false;
-	for (const raw of stripControls(markdown).split("\n")) {
+	// Indented code can't start in the middle of a paragraph; in a list it is indented from the item's text.
+	let codeCanStart = true;
+	const listIndents: number[] = [];
+	for (const raw of inlineLinks(stripControls(markdown), "unwrap").split("\n")) {
 		// Without its indentation and a quote's marks.
 		const line = raw.replace(/^[\s>]+/, "").trimEnd();
-		if (line === "") continue;
+		if (line === "") {
+			codeCanStart = true;
+			continue;
+		}
+		let isHeading = false;
+		if (fence === undefined && !inComment) {
+			const indent = raw.length - raw.trimStart().length;
+			while (indent < (listIndents.at(-1) ?? 0)) listIndents.pop();
+			const codeIndent = (listIndents.at(-1) ?? 0) + 4;
+			if (codeCanStart && indent >= codeIndent) {
+				if (code.length <= max) code += ` ${raw.trim()}`;
+				continue;
+			}
+			if (RULE.test(line)) {
+				codeCanStart = true;
+				continue;
+			}
+			const item = /^ *(?:[-+*]|\d{1,9}[.)]) {1,4}(?=\S)/.exec(raw)?.[0];
+			if (item !== undefined) listIndents.push(item.length);
+			isHeading = indent < codeIndent && /^#{1,6}(?: |$)/.test(item === undefined ? line : raw.slice(item.length));
+		}
+		codeCanStart = isHeading;
 		const marker = inComment ? undefined : /^(?:`{3,}|~{3,})/.exec(line)?.[0];
 		if (fence !== undefined) {
-			if (marker?.startsWith(fence) && marker === line) fence = undefined;
-			else if (code.length <= max) code += ` ${line}`;
-		} else if (marker !== undefined && !line.slice(marker.length).includes("`")) {
+			if (marker?.startsWith(fence) && marker === line) {
+				fence = undefined;
+				codeCanStart = true;
+			} else if (code.length <= max) code += ` ${line}`;
+		} else if (marker !== undefined && (marker.startsWith("~") || !line.slice(marker.length).includes("`"))) {
 			fence = marker;
 		} else {
 			const visible = removeComments(line, inComment);

@@ -1,6 +1,6 @@
 {
 	"name": "pi-roam-code-reviewer",
-	"version": "0.1.2",
+	"version": "0.1.3",
 	"description": "A Pi Roam plugin that lets your agent ask a strong model of another family to review a change against its task.",
 	"keywords": [
 		"pi-roam-plugin",

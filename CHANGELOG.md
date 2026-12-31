@@ -2,6 +2,15 @@
 
 Notable user-facing changes to this package are listed here, newest first.
 
+## [0.4.0] - 2026-12-31
+
+- [`notify`](./plugins/notify) 0.3.0: **a click on a notification opens its session**, on a Mac in the Pi Roam app and on your phone in the browser. On a Mac, notifications are grouped by session.
+- `notify` with ntfy: **if your Pi has a public address or remote access through Radius, each notification now carries a link to the session, with your Pi's host name in it.** The topic's server and anyone who knows the topic can see it. Opening the link still needs signing in.
+- `notify` on a Mac: after the update, a click on a notification from before it may do nothing.
+- `notify`: a notification no longer shows the address of a link that goes over several lines or has several brackets, nor indented code.
+- The Mac app can now follow the latest release: install `git:github.com/diegopetrucci/pi-roam-plugins@release`.
+- [`code-reviewer`](./plugins/code-reviewer), [`contrarian`](./plugins/contrarian), [`developer`](./plugins/developer), [`oracle`](./plugins/oracle) and [`scheduler`](./plugins/scheduler) 0.1.3: only their READMEs changed, for that install.
+
 ## [0.3.1] - 2026-12-29
 
 - [`notify`](./plugins/notify) 0.2.1: on macOS, a click on a notification no longer makes macOS show an alert that "Pi.app" was prevented from modifying apps on your Mac.

@@ -1,6 +1,18 @@
 // The settings kind (`notify.settings`): how people are told that a session's agent finished. One in Pi, made with the
 // plugin. Data only: every facet imports it.
-import { arr, bool, method, obj, opt, type Static, str } from "@earendil-works/pi-roam/v1";
+import {
+	arr,
+	bool,
+	method,
+	nul,
+	obj,
+	opt,
+	Server,
+	type Static,
+	str,
+	union,
+	WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import { messages } from "./messages.ts";
 import { notifyPlugin } from "./plugin.ts";
 
@@ -43,5 +55,25 @@ export const SettingsKind = notifyPlugin.thing("settings", {
 	ticks: {
 		read: { label: messages.message("tickRead"), for: "people", gives: ["settings"] },
 		edit: { label: messages.message("tickEdit"), for: "people", gives: ["read", "change", "test"] },
+	},
+});
+
+/** A click on a notification of `session`: `id` tells two clicks apart. */
+export const Click = obj({ id: str({ max: 100 }), session: WorkspaceId });
+export type Click = Static<typeof Click>;
+
+/**
+ * The notification clicked just now on the computer Pi runs on (none: `null`). For owners alone: the Pi Roam app there
+ * is signed in as one.
+ */
+export const ClickedSession = notifyPlugin.remote("clicked-session", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { click: union([Click, nul()]) },
+	methods: {
+		/** Asked by the page that will go to the session; answers whether it may: one page does, once. */
+		take: method(Click, bool()),
 	},
 });
