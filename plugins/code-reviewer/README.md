@@ -2,6 +2,8 @@
 
 A Pi Roam plugin that lets your agent ask a strong model of another family to review a change against its task.
 
+![On the left, a change of one line. On the right, the review of it: the verdict is that it isn't ready, with a major finding that names the line, and a minor one.](https://raw.githubusercontent.com/diegopetrucci/pi-roam-plugins/main/docs/images/code-reviewer.png)
+
 ## Install
 
 ```bash

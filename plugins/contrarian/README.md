@@ -2,6 +2,8 @@
 
 A Pi Roam plugin that lets your agent ask a strong model of another family to argue against a plan, a design or a conclusion.
 
+![Someone tells the agent a plan and asks for the contrarian. The answer has the strongest case against the plan, a table of objections that says which were confirmed and in which line of code, and a changed plan.](https://raw.githubusercontent.com/diegopetrucci/pi-roam-plugins/main/docs/images/contrarian.png)
+
 ## Install
 
 ```bash
