@@ -8,13 +8,14 @@ const NOT_TEXT = "[aria-hidden=true], [role=checkbox], input, svg";
 type Piece = { readonly text: string; readonly gap: "" | "\n" | "\n\n" };
 
 /**
- * `range`'s Markdown. A selection inside one paragraph, heading or list item is its words alone; more than one item or
- * cell is a list or a table.
+ * `range`'s Markdown. A selection inside one paragraph, heading or list item is its words alone, in code still code;
+ * more than one item or cell is a list or a table. Words are as they read on the page, never escaped.
  */
 export function markdownOf(range: Range): string {
 	const at = elementAt(range.commonAncestorContainer);
 	const whole =
 		at.closest("[data-tex], pre") ??
+		at.closest("code") ??
 		(at.matches("ul, ol") ? at : at.matches("table, thead, tbody, tr") ? at.closest("table") : null);
 	return (whole === null ? contents(at, range) : write(whole, range).text).trim();
 }
@@ -108,7 +109,7 @@ function table(node: Element, range: Range): string {
 }
 
 function code(text: string): Piece {
-	const lines = text.replace(/^\n+|\s+$/g, "");
+	const lines = text.replace(/^\n+/, "").trimEnd();
 	if (!lines.includes("\n")) return block(codeSpan(lines.trim()));
 	const fence = "`".repeat(Math.max(3, longestTicks(lines) + 1));
 	return block(`${fence}\n${lines}\n${fence}`);
@@ -120,7 +121,8 @@ function codeSpan(text: string): string {
 	return ticks + space + text + space + ticks;
 }
 
-const longestTicks = (text: string): number => Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+const longestTicks = (text: string): number =>
+	(text.match(/`+/g) ?? []).reduce((longest, run) => Math.max(longest, run.length), 0);
 
 /** `markdown` as a Markdown quote. */
 export function quoted(markdown: string): string {

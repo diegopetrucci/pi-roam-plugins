@@ -7,21 +7,25 @@ import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { componentOf } from "@earendil-works/pi-roam/v1/web";
 import { Composer } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
+import { useImperativeHandle } from "react";
 import { ReplyToSelection } from "../reply-button.tsx";
 
-it("quotes as text without Pi Roam's composer", async () => {
+const PASSAGE = "A long passage. ".repeat(20).trim();
+
+/** Draws a message below an answer, with `hidden` as Pi Roam's composer; answers how to quote the answer. */
+async function drawn(hidden: typeof Composer) {
 	const page = await componentPage({
 		builtIns: ["things", "transcript", "mentions", "preferences"],
-		components: [componentOf(Composer, () => null, { replaces: true })],
+		components: [componentOf(Composer, hidden, { replaces: true })],
+		expectErrors: "a composer that can't be drawn",
 	});
-	let written: ComposerValue = [];
-	const passage = "A long passage. ".repeat(20).trim();
+	const written: { value: ComposerValue } = { value: [] };
 	page.render(
-		<div data-attach-drop="">
-			<p data-transcript-markdown="">{passage}</p>
+		<div data-attach-drop="" style={{ paddingTop: 100 }}>
+			<p data-transcript-markdown="">{PASSAGE}</p>
 			<Editor.Root
 				onValueChange={(value) => {
-					written = value;
+					written.value = value;
 				}}
 				toText={(value) => value.join("")}
 			>
@@ -30,8 +34,39 @@ it("quotes as text without Pi Roam's composer", async () => {
 			</Editor.Root>
 		</div>,
 	);
-	await page.screen.findByText(passage);
-	getSelection()!.selectAllChildren(document.querySelector("[data-transcript-markdown]")!);
-	await page.user.click(await page.screen.findByRole("button", { name: "Reply" }));
-	await waitFor(() => assert.deepEqual(written, [`> ${passage}\n\n`]));
+	await page.screen.findByText(PASSAGE);
+	const reply = async () => {
+		// As a press on the answer does: the message being written would take the selection back.
+		(document.activeElement as HTMLElement).blur();
+		getSelection()!.selectAllChildren(document.querySelector("[data-transcript-markdown]")!);
+		await page.user.click(await page.screen.findByRole("button", { name: "Reply" }));
+	};
+	return { written, reply };
+}
+
+const AS_TEXT = `> ${PASSAGE}\n\n`;
+
+it("quotes as text without Pi Roam's composer", async () => {
+	const { written, reply } = await drawn(() => null);
+	await reply();
+	await waitFor(() => assert.deepEqual(written.value, [AS_TEXT]));
+});
+
+it("quotes as text once Pi Roam's composer fails, after it worked, and leaves the message as it was", async () => {
+	let works = true;
+	const { written, reply } = await drawn(({ footer, ref }) => {
+		if (!works) throw new Error("changed");
+		useImperativeHandle(ref, () => ({ quote: () => {}, fill: () => {}, insert: () => {} }));
+		return (
+			<Editor.Root defaultValue={["made by Pi Roam\n"]} toText={(value) => value.join("")}>
+				{footer}
+			</Editor.Root>
+		);
+	});
+	await reply();
+	await waitFor(() => assert.deepEqual(written.value, ["made by Pi Roam\n"]));
+	works = false;
+	await reply();
+	await waitFor(() => assert.deepEqual(written.value, [`made by Pi Roam\n${AS_TEXT}`]));
+	assert.match(document.querySelector("[aria-label=Message]")?.textContent ?? "gone", /^made by Pi Roam/);
 });

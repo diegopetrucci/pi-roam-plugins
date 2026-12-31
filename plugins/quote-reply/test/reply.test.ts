@@ -148,12 +148,69 @@ it("shows Reply only for a passage of one answer", async () => {
 		await mouse("mousePressed", from, count);
 		await mouse("mouseReleased", from, count);
 	}
+	// The button moves from the double click's word to the whole paragraph.
+	await frames();
 	await browser.click(REPLY);
+	await gone();
 	assert.equal(await browser.evaluate(DRAFT), "> Nothing is lost if you stop halfway.");
 	await select(`${TEXT} strong`);
 	await browser.settled(REPLY);
 	await browser.escape();
 	await gone();
+	await browser.evaluate("window.dispatchEvent(new Event('resize'))");
+	await frames();
+	await gone();
+});
+
+it("shows nothing for a selection across two answers", async () => {
+	const { browser } = page;
+	await openSession(["First **answer**.", "Second **answer**."]);
+	await browser.type("[data-message]", "And?");
+	await browser.click("[data-composer-send]");
+	await browser.wait(`document.querySelectorAll("${TEXT}").length === 2`);
+	const second = `[data-row-key]:has(${TEXT}):not(:has(~ [data-row-key] ${TEXT})) ${TEXT} strong`;
+	await browser.settled(second);
+	await select(`${TEXT} strong`, second);
+	assert.match(await browser.evaluate("getSelection().toString()"), /answer[\s\S]*And\?[\s\S]*answer/);
+	await gone();
+});
+
+it("adds the quote at the end of the message, whatever is selected in it", async () => {
+	const { browser } = page;
+	await openSession();
+	await browser.type("[data-message]", "Keep these words");
+	await browser.evaluate("getSelection().selectAllChildren(document.querySelector('[data-message]'))");
+	await frames();
+	await select(`${TEXT} li`, `${TEXT} li:last-child`);
+	await browser.click(REPLY);
+	await browser.wait("document.querySelector('[data-message] [data-chip-kind=quote]')");
+	await browser.evaluate("getSelection().selectAllChildren(document.querySelector('[data-message]'))");
+	await frames();
+	await select(`${TEXT} strong`);
+	await browser.click(REPLY);
+	await gone();
+	const draft = await browser.evaluate<string>(DRAFT);
+	assert.match(draft, /^Keep these words\n[\s\S]*Copy the manifest first[\s\S]*\n> both readers$/);
+	// Nothing of the quotes is left in the hidden composer's own draft.
+	assert.equal(await browser.evaluate("Object.keys(localStorage).some((key) => key.includes('quote-reply'))"), false);
+});
+
+it("quotes nothing once something else is selected by the press", async () => {
+	const { browser } = page;
+	await openSession();
+	await select(`${TEXT} strong`);
+	await browser.settled(REPLY);
+	const button = await browser.box(REPLY);
+	const at = [button.x + button.width / 2, button.y + button.height / 2] as const;
+	// The page isn't told, as on an iPhone.
+	await browser.evaluate(`(() => {
+		window.addEventListener("selectionchange", (event) => event.stopImmediatePropagation(), { capture: true });
+		getSelection().selectAllChildren(document.querySelector("[data-transcript-user] p"));
+	})()`);
+	await mouse("mousePressed", at);
+	await mouse("mouseReleased", at);
+	await gone();
+	assert.equal(await browser.evaluate(DRAFT), "");
 });
 
 it("writes into the message of the pane the passage is in", async () => {

@@ -80,3 +80,14 @@ it("keeps a list's numbers, a table's header and a code block's lines when only 
 	code.setEnd(at("pre code").firstChild!, 'if (a) {\n\n\tb("``");'.length);
 	assert.equal(markdownOf(code), '```\nif (a) {\n\n\tb("``");\n```');
 });
+
+it("keeps code as code, a formula as its TeX, and words as they read", () => {
+	const text = (html: string) => {
+		document.body.innerHTML = html;
+		return markdownOf(range(document.querySelector("[data-at]")!, document.querySelector("[data-at]")!));
+	};
+	assert.equal(text("<p>a <code data-at>*b*</code></p>"), "`*b*`");
+	assert.equal(text('<p data-at>is <span data-tex="$x^2$"><i aria-hidden="true">x2</i></span></p>'), "is $x^2$");
+	assert.equal(text("<p data-at>*a* &lt;b&gt; [c](d)</p>"), "*a* <b> [c](d)");
+	assert.ok(text(`<pre data-at>${"`a\n".repeat(200_000)}b</pre>`).startsWith("```\n`a\n"));
+});

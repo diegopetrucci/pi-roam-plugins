@@ -14,7 +14,7 @@ You can also paste `npm:pi-roam-quote-reply` into **Add plugin** on the Plugins 
 
 ## Use
 
-Select text in an answer and press **Reply**. The text goes into your message as a quote, and you write your reply below it. Nothing is sent until you send it. You can quote several passages in one message, each with its own reply.
+Select text in an answer and press **Reply**. The text goes to the end of your message as a quote, and you write your reply below it. Nothing is sent until you send it. You can quote several passages in one message, each with its own reply.
 
 The quote looks like the one Pi Roam's own **Quote** button makes: a short passage is text, which you can edit, and a longer one is a chip, which you remove with Backspace. The agent gets both as Markdown quotes, with their lists, tables, code blocks and formulas.
 

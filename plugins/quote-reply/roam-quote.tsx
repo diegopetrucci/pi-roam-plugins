@@ -4,7 +4,7 @@
 import { type ComposerActions, type ComposerValue, Composer as Editor } from "@earendil-works/elanor-react";
 import type { MentionWhere } from "@earendil-works/pi-roam/v1/mentions";
 import { Composer, type ComposerHandle } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type ReactNode, type RefObject, useRef, useState } from "react";
+import { Component, type ReactNode, type RefObject, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { quoteReplyPlugin } from "./plugin.ts";
 
@@ -20,31 +20,34 @@ export function useRoamQuote(where: MentionWhere): {
 	const handle = useRef<ComposerHandle>(null);
 	const editor = useRef<ComposerActions>(null);
 	const quote = (markdown: string): ComposerValue => {
+		editor.current = null;
 		try {
 			flushSync(() => setOpen(true));
-			// Its draft is kept like any other: empty before, in case a page went in between, and after.
+			// Pi Roam keeps its draft like any other: nothing of a quote may be left there, before or after.
 			handle.current?.fill("");
 			handle.current?.quote({ kind: "answer", key: crypto.randomUUID(), markdown });
-			const value = editor.current?.getValue() ?? [];
-			handle.current?.fill("");
-			return value;
+			// Set anew by the composer just drawn.
+			return (editor.current as ComposerActions | null)?.getValue() ?? [];
 		} catch (error) {
 			reportError(error);
 			return [];
 		} finally {
+			handle.current?.fill("");
 			flushSync(() => setOpen(false));
 		}
 	};
 	const hidden = open ? (
 		<div hidden inert>
-			<Composer
-				draft={quoteReplyPlugin.id("scratch")}
-				footer={<ReachEditor to={editor} />}
-				ref={handle}
-				send={() => Promise.reject(new Error("This composer sends nothing"))}
-				slots={[]}
-				where={where}
-			/>
+			<Contained>
+				<Composer
+					draft={quoteReplyPlugin.id("scratch")}
+					footer={<ReachEditor to={editor} />}
+					ref={handle}
+					send={() => Promise.reject(new Error("This composer sends nothing"))}
+					slots={[]}
+					where={where}
+				/>
+			</Contained>
 		</div>
 	) : null;
 	return { hidden, quote };
@@ -53,4 +56,17 @@ export function useRoamQuote(where: MentionWhere): {
 function ReachEditor({ to }: { readonly to: RefObject<ComposerActions | null> }) {
 	to.current = Editor.useActions();
 	return null;
+}
+
+/** Keeps a composer that can't be drawn from taking the page's own down with it. */
+class Contained extends Component<{ readonly children: ReactNode }, { readonly failed: boolean }> {
+	override state = { failed: false };
+
+	static getDerivedStateFromError() {
+		return { failed: true };
+	}
+
+	override render(): ReactNode {
+		return this.state.failed ? null : this.props.children;
+	}
 }

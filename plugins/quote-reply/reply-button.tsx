@@ -37,12 +37,13 @@ function ReplyButton(props: { readonly conversation: Element; readonly where: Me
 		const markdown = markdownOf(passage.range);
 		if (markdown !== "") {
 			const made = quote(markdown);
-			composer.insert(made.length > 0 ? made : `${quoted(markdown)}\n\n`, { startLine: true });
+			// At the end: at the caret it would replace what is selected in the message.
+			composer.insert(made.length > 0 ? made : `${quoted(markdown)}\n\n`, { at: "end", startLine: true });
 		}
 		close();
 		conversation.ownerDocument.getSelection()?.removeAllRanges();
 		// In the press itself: iOS raises the keyboard for no other focus.
-		composer.focus({ at: "caret" });
+		composer.focus({ at: "end" });
 	};
 	return createPortal(
 		<div className={styles.popup} data-quote-reply="" ref={popup}>
@@ -64,9 +65,9 @@ function ReplyButton(props: { readonly conversation: Element; readonly where: Me
 /** A selected passage; `touch`: selected with a finger. A new object each time it may have moved on the screen. */
 type Passage = { readonly range: Range; readonly touch: boolean };
 
-/** How often a touch's selection is looked at, and for how long after a touch that selected nothing. */
+/** How often the selection is looked at after a touch, and for how long after the last touch or change. */
 const LOOK_MS = 250;
-const TOUCH_MS = 10_000;
+const LOOKING_MS = 10_000;
 
 /** The passage selected in `conversation`, once the mouse button is up; `close` forgets it. */
 function usePassage(conversation: Element, popup: { readonly current: Element | null }) {
@@ -84,38 +85,47 @@ function usePassage(conversation: Element, popup: { readonly current: Element | 
 		let pressing = false;
 		let frame = 0;
 		let looking = 0;
-		let touchedAt = 0;
-		const update = () => {
-			if (pressing) return;
-			const range = dragging ? undefined : selectedPassage(conversation);
+		let changedAt = 0;
+		// Escape puts Reply away until something else is selected.
+		let dismissed = false;
+		let shown: Range | undefined;
+		const show = (range: Range | undefined) => {
+			shown = range;
 			setPassage(range === undefined ? undefined : { range, touch });
+		};
+		const update = () => {
+			if (!pressing) show(dragging || dismissed ? undefined : selectedPassage(conversation));
 		};
 		const read = () => {
 			window.cancelAnimationFrame(frame);
 			frame = window.requestAnimationFrame(update);
 		};
-		/** Looks until nothing is selected any more and the last touch is long over. */
 		const look = () => {
-			update();
-			const over = selectedPassage(conversation) === undefined && performance.now() - touchedAt > TOUCH_MS;
-			if (over) stopLooking();
+			if (pressing) return;
+			const range = dismissed ? undefined : selectedPassage(conversation);
+			if (!sameRange(range, shown)) {
+				changedAt = performance.now();
+				show(range);
+			} else if (performance.now() - changedAt > LOOKING_MS) stopLooking();
 		};
 		const stopLooking = () => {
 			window.clearInterval(looking);
 			looking = 0;
 		};
 		const pressed = (event: PointerEvent) => {
-			pressing = popup.current?.contains(event.target as Node) === true;
+			const target = event.target as Node;
+			pressing = popup.current?.contains(target) === true;
 			if (pressing) {
-				// The selection may have grown since it was last looked at.
+				// What is selected may have changed since it was last looked at. Nothing selected may be the tap's own doing.
 				const range = selectedPassage(conversation);
-				if (range !== undefined) setPassage({ range, touch });
+				if (range !== undefined || page.getSelection()?.isCollapsed === false) show(range);
 				return;
 			}
 			touch = event.pointerType === "touch";
 			dragging = !touch && event.button === 0;
-			if (touch) {
-				touchedAt = performance.now();
+			dismissed = false;
+			if (touch && conversation.contains(target)) {
+				changedAt = performance.now();
 				if (looking === 0) looking = window.setInterval(look, LOOK_MS);
 			}
 			read();
@@ -131,14 +141,23 @@ function usePassage(conversation: Element, popup: { readonly current: Element | 
 		const clicked = () => {
 			pressing = false;
 		};
+		const changed = () => {
+			dismissed = false;
+			read();
+		};
+		const typed = (event: KeyboardEvent) => {
+			if (event.key !== "Escape" || shown === undefined) return;
+			dismissed = true;
+			show(undefined);
+		};
 		page.addEventListener("pointerdown", pressed, options);
 		page.addEventListener("pointerup", released, options);
 		page.addEventListener("pointercancel", canceled, options);
 		page.addEventListener("click", clicked, options);
-		page.addEventListener("selectionchange", read, options);
+		page.addEventListener("selectionchange", changed, options);
 		page.addEventListener("scroll", read, options);
 		window.addEventListener("resize", read, options);
-		page.addEventListener("keydown", (event) => event.key === "Escape" && setPassage(undefined), options);
+		page.addEventListener("keydown", typed, options);
 		return () => {
 			listeners.abort();
 			window.cancelAnimationFrame(frame);
@@ -146,6 +165,15 @@ function usePassage(conversation: Element, popup: { readonly current: Element | 
 		};
 	}, [conversation, popup]);
 	return { passage, close: useCallback(() => setPassage(undefined), []) };
+}
+
+function sameRange(a: Range | undefined, b: Range | undefined): boolean {
+	return (
+		a?.startContainer === b?.startContainer &&
+		a?.startOffset === b?.startOffset &&
+		a?.endContainer === b?.endContainer &&
+		a?.endOffset === b?.endOffset
+	);
 }
 
 const GAP = 8;
