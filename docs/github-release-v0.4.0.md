@@ -19,6 +19,7 @@ Coming from v0.2.1 or older? Read "Before you update" in the [v0.3.1 notes](http
   - The page moves by itself only from Home or a conversation with nothing else open beside it. Any other page stays, so that nothing you typed is lost, and a notice there offers **Open**.
 - **A tap opens the session, on your phone** ([#25](https://github.com/diegopetrucci/pi-roam-plugins/pull/25)): in the browser, through the link above. Your phone must be able to reach your Pi's address.
 - **Groups on a Mac** ([#25](https://github.com/diegopetrucci/pi-roam-plugins/pull/25)): Notification Center groups notifications by session and keeps about five of each session's newest, instead of only the last one. On an iPhone, all of a topic's notifications stay in one group: the ntfy app decides that.
+- **Cleaner text in notifications** ([#29](https://github.com/diegopetrucci/pi-roam-plugins/pull/29)): a link that goes over several lines, or whose address has several brackets, now shows its text only. Its address could show before. Indented code is now left out, like other code blocks.
 - **The Mac app can follow releases** ([#28](https://github.com/diegopetrucci/pi-roam-plugins/pull/28)): the `release` branch always has the latest release. See "Install" below.
 - **`code-reviewer`, `contrarian`, `developer`, `oracle` and `scheduler`**: no changes. They have a new version only because the install text in their READMEs changed.
 - **Requires** Pi Roam 1.10.0 or a later 1.x, as before.

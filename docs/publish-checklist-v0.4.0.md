@@ -6,7 +6,7 @@
 
 7 packages, all of which differ from npm:
 
-- `pi-roam-notify` 0.3.0: a click opens the session, groups on macOS, the session's link in ntfy notifications ([#25](https://github.com/diegopetrucci/pi-roam-plugins/pull/25)).
+- `pi-roam-notify` 0.3.0: a click opens the session, groups on macOS, the session's link in ntfy notifications ([#25](https://github.com/diegopetrucci/pi-roam-plugins/pull/25)), and text fixes ([#29](https://github.com/diegopetrucci/pi-roam-plugins/pull/29)).
 - `pi-roam-plugins` 0.4.0: the collection.
 - `pi-roam-code-reviewer`, `-contrarian`, `-developer`, `-oracle` and `-scheduler` 0.1.3: nothing for users. [#28](https://github.com/diegopetrucci/pi-roam-plugins/pull/28) changed the install text in their READMEs. A README is part of the npm package, so `prepare-release` selects them.
 
@@ -28,7 +28,7 @@ All 7 packages exist on npm and have a trusted publisher that has been used, so 
 - [x] Changelog placeholders replaced in all 7 CHANGELOG.md files.
 - [x] `npm run ci` passed.
 - [x] Contributor audit of `v0.3.1..HEAD` passed on the release branch (no external contributors).
-- [x] Update from v0.3.1 in a throwaway Pi on Pi Roam 1.12.0, with a scripted model, the desktop channel off and a local stand-in for ntfy. The Pi followed `@release` of a local copy of that branch. The commands of `publish.yml`'s last step, run by hand, added this release to it as one commit. The Pi offered the update, and all six plugins loaded at their new versions. The notification settings were kept.
+- [x] Update from v0.3.1 in a throwaway Pi on Pi Roam 1.12.0, with a scripted model, the desktop channel off and a local stand-in for ntfy. The Pi followed `@release` of a local copy of that branch. The commands of `publish.yml`'s last step, run by hand, added this release to it as one commit. The Pi offered the update, and all six plugins loaded at their new versions. The notification settings were kept. This was before [#29](https://github.com/diegopetrucci/pi-roam-plugins/pull/29) came in, which changes only how an answer's text is made plain.
 - [x] In that Pi, with a made-up public host: v0.3.1 sent no link to ntfy, 0.3.0 sent `https://<host>/at/w/<session id>`. Without a public host it sent none.
 - [x] In that Pi: a source added as `@v0.3.1` has to be removed before `@release` can be added. The settings are kept.
 - [x] [#25](https://github.com/diegopetrucci/pi-roam-plugins/pull/25): on 2026-12-30, a real click by Diego on his Mac moved the real Pi Roam app from Home to the session.
@@ -40,7 +40,7 @@ Observed 2026-12-31 on Node 26.15.1.
 
 ## Before the workflow
 
-- [ ] If [#29](https://github.com/diegopetrucci/pi-roam-plugins/pull/29) (text fixes in `notify`) is merged first: bring `main` into the release branch, add the changelog text of its description to `plugins/notify/CHANGELOG.md`, `CHANGELOG.md`, `docs/release-notes-v0.4.0.md` and `docs/github-release-v0.4.0.md`, and run `npm run ci` again. Otherwise it goes into the next release
+- [x] [#29](https://github.com/diegopetrucci/pi-roam-plugins/pull/29) (text fixes in `notify`) is merged: `main` is in the release branch, its changelog text is in the changelogs and the release text, and `npm run ci` passed again
 - [ ] The date of the new changelog entries is the day of the release (now 2026-12-31)
 - [ ] Diego: approve merging the release PR once its checks pass, the tag, the GitHub release and the dispatch of `publish.yml`. He approves `npm-release` himself
 - [ ] the prep PR's merge commit on `main` is tagged, and the GitHub release has the whole of `docs/github-release-v0.4.0.md` as its text

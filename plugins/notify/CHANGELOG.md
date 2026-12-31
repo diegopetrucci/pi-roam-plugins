@@ -9,6 +9,8 @@ Notable user-facing changes to this package are listed here, newest first.
 - On a Mac, a page moves to the session by itself only from Home or a conversation with nothing else open beside it. Any other page stays, and a notice there offers to open the session.
 - On a Mac, Notification Center groups notifications by session and keeps about five of each session's newest, instead of only the last one. On an iPhone, the ntfy app still puts all of a topic's notifications in one group.
 - After this update, a click on a notification from before it may do nothing on a Mac.
+- Fixed: a link that goes over several lines, or whose address has several brackets, now shows its text only in a notification. Its address could show before.
+- Fixed: indented code is now left out of a notification, like other code blocks.
 - README: the Mac app now installs from the `release` branch, which follows the latest release.
 
 ## [0.2.1] - 2026-12-29
