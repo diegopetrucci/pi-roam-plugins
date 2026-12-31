@@ -62,6 +62,70 @@ describe("an answer shows", () => {
 	shows("no controls", "a\x1b[31mb\x1b]52;c;ZXZpbA==\x07c\x9b1md\0e \u202Egnp\u2066 \ud83d.", "abcd e gnp .");
 });
 
+describe("an answer's indented code is left out, and indented text kept", () => {
+	const cases: [what: string, markdown: string, text: string][] = [
+		["nested bullets", "- Build\n\n    - Compile\n    - Package\n\n- Ship", "• Build • Compile • Package • Ship"],
+		["an item's further text", "1. Build\n\n    Compiled.\n\n2. Ship", "1. Build Compiled. 2. Ship"],
+		["code in a list", "- Build\n\n      compile()\n\n- Ship", "• Build • Ship"],
+		[
+			"a return to the outer item",
+			"- Build\n\n    - Compile\n\n      details\n\n    Packaged.",
+			"• Build • Compile details Packaged.",
+		],
+		["code after a list", "- Build\n\nDone.\n\n    code()", "• Build Done."],
+		["code after a rule of stars", "Done.\n\n* * *\n\n    sample()\n\nNext.", "Done. Next."],
+		["code after a rule of dashes", "Done.\n\n- - -\n    sample()\n\nNext.", "Done. Next."],
+		["code after a paragraph", "Ready.\n\n    one()\n    two()\n\nNext.", "Ready. Next."],
+		["code after a heading", "## Build\n    compile()\n\nDone.", "Build: Done."],
+		["code after a heading in a list", "- ## Build\n      compile()\n\nDone.", "• ## Build Done."],
+		["a hash far in", "One\n    # Bar\n    two", "One Bar: two"],
+		["a paragraph that starts with a hash", "#123\n    is ready.", "#123 is ready."],
+		["nothing but code", "    **literal**\n    two()", "**literal** two()"],
+		["code after a fenced block", "~~~js\none()\n~~~\n    two()\n\nNext.", "Next."],
+		["a fence of tildes with backticks beside it", "Ready.\n~~~lang`x`\none()\n~~~\nNext.", "Ready. Next."],
+		["a paragraph's next line", "One\n    two", "One two"],
+	];
+	for (const [what, markdown, text] of cases) shows(what, markdown, text);
+});
+
+describe("a link shows its text only", () => {
+	const links: [what: string, link: string][] = [
+		["an address on a line of its own", "[notes](\n  https://example.test/a_(b)\n)"],
+		["an image", "![notes](\nimage.png\n)"],
+		["brackets in brackets", "[notes](https://example.test/a_(b_(c_(d))))"],
+		["brackets in brackets, on a line of their own", "[notes](\n  https://example.test/a_(b_(c))\n)"],
+		["an escaped opening bracket", "[notes](\n  https://example.test/a\\(b\n)"],
+		["an escaped closing bracket and a title", "[notes](\n  /a\\)b\n  (Read me)\n)"],
+		["an image with a title", '![notes](/a_(b_(c\\)d)) "Read ) here")'],
+		["a title on the next line", "[notes](/a_(b_(c))\n  'Read ( here')"],
+		["a bracket in a title", "[notes](/a 'part ) two')"],
+	];
+	for (const [what, link] of links) shows(what, `See ${link} today.`, "See notes today.");
+	for (const title of [
+		"'Read me'",
+		"(Read me)",
+		"'Ava\\'s guide'",
+		'"Read \\"this\\""',
+		"(open \\( here)",
+		"'Read ( here'",
+		'"Read ) here"',
+	])
+		shows(
+			`the title ${title}`,
+			`See [notes](\n  https://example.test/a_(b)\n  ${title}\n) today.`,
+			"See notes today.",
+		);
+	shows("a fence after one without an end", "Intro [x](\n~~~\n)\ncode\n~~~\nNext.", "Intro x Next.");
+	shows("one without an end before a paragraph", 'See [one](x\n\n  "two")', 'See one "two")');
+	shows("one beside a new paragraph", "See [one](x).\n\n(two)", "See one. (two)");
+	shows("a link and its title in code", "Use `[notes](/a 'part ) two')`.", "Use [notes](/a 'part ) two').");
+	shows(
+		"one after an unfinished one in code",
+		"Use `[x]((` and [notes](\n/a_(b_(c))\n) today.",
+		"Use [x](( and notes today.",
+	);
+});
+
 it("is cut after a word, never inside a character", () => {
 	const words = oneLine("word, ".repeat(100), MAX);
 	assert.match(words, /word…$/);
@@ -82,6 +146,8 @@ it("takes little time for a text made to take long", () => {
 		..."**a |*a |_a |``a`|[a](( |<a |<!--|- || |~~|\x1b]|\x9b|x\n|<!-- ` -->|<!-- --> `` |<!--\n".split(
 			/(?<=[^|])\|/,
 		),
+		"[a](\npath_(x)\n",
+		"[a](path                 ",
 	]) {
 		const started = performance.now();
 		plainExcerpt(part.repeat(200_000), MAX);
