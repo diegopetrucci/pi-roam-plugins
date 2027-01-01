@@ -1,25 +1,28 @@
 // How an adviser is started, reports and ends, on a session's worker with a model the test answers for. Oracle and
 // Developer stand for the four plugins, which share all of this.
 import assert from "node:assert/strict";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type Context, BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
-import { Machines } from "@earendil-works/pi-roam/v1/environments";
-import { conversationId, conversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { Things } from "@earendil-works/pi-roam/v1/server";
-import { TEST_MODEL_PROVIDER, testHarness, testServer, within } from "@earendil-works/pi-roam/v1/testing";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import type { conversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import {
-	type AssistantMessage,
-	type ConversationId,
-	fauxAssistantMessage,
-	fauxToolCall,
-	LiveDoc,
-} from "@earendil-works/pi-roam/v1/worker";
+	builtInPlugin,
+	TEST_MODEL_PROVIDER,
+	testHarness,
+	testServer,
+	within,
+} from "@earendil-works/pi-roam/v1/testing";
+import { type AssistantMessage, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
 import { SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
 import { stopConversation } from "@earendil-works/pi-roam/v1/worker/sessions";
+
+/** Pi Roam's own plugins that the tools call. */
+const BUILT_IN = ["subagents", "providers"].map((name) => builtInPlugin(name));
 
 const root = (plugin: string) => fileURLToPath(new URL(`../../../plugins/${plugin}/`, import.meta.url));
 
@@ -31,8 +34,7 @@ type Request = {
 	readonly all: string;
 };
 type Reply = AssistantMessage | string;
-const script = (code: string) =>
-	fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" });
+const script = (code: string) => fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" });
 
 const text = (value: unknown): string =>
 	typeof value === "string"
@@ -44,23 +46,28 @@ const text = (value: unknown): string =>
 /** A session whose model answers each request with what `answer` says. */
 async function session(
 	t: TestContext,
-	answer: (request: Request) => Reply | Promise<Reply>,
+	answer: (request: Request, beforeRestart: boolean) => Reply | Promise<Reply>,
 	plugins: readonly string[] = [root("oracle"), root("developer")],
 ) {
 	const folder = realpathSync(mkdtempSync(join(tmpdir(), "consultation-")));
-	const server = await testServer({ plugins: [...plugins, TEST_MODEL_PROVIDER] }, context);
-	const location = await server.host.root(async (ctx) => {
-		const pi = await (await ctx.get(Things, {})).pi({}, ctx);
-		const machines = await (await ctx.get(Machines, { workspace: pi })).machines.watch(ctx);
-		await machines.stop();
-		return { machine: machines.value.rows[0]!.machine, folder };
-	}, context);
-	const h = await testHarness(server, { plugins, settings: "agent thing", location }, context);
+	// The last opened is closed first, also when a step below fails: a server left open keeps the process alive for ever.
+	const open: (() => unknown)[] = [() => rmSync(folder, { recursive: true, force: true })];
 	t.after(async () => {
-		await h.close(context);
-		await server.close(context);
-		rmSync(folder, { recursive: true, force: true });
+		for (const close of open.toReversed()) await close();
 	});
+	const server = await testServer({ plugins: [...plugins, TEST_MODEL_PROVIDER] }, context);
+	open.push(() => server.close(context));
+	const location = await server.host.root(async (ctx) => {
+		const { thing } = await ctx.get(OneThing, { kind: ThisDevice.name });
+		return { machine: (await until(thing, (value) => value !== "", within("this device", ctx))) as never, folder };
+	}, context);
+	const h = await testHarness(
+		server,
+		{ plugins: [...plugins, ...BUILT_IN], settings: "agent thing", location },
+		context,
+	);
+	open.push(() => h.close(context));
+	let restarted = false;
 	const asked: Request[] = [];
 	const step = async (transcript: { readonly messages?: readonly Message[] }) => {
 		const messages = transcript.messages ?? [];
@@ -73,7 +80,7 @@ async function session(
 				: (/THREAD (\w+)/.exec(first)?.[1] ?? "main");
 		const request = { who, last: text(messages.at(-1)?.content), all };
 		asked.push(request);
-		const reply = await answer(request);
+		const reply = await answer(request, !restarted);
 		return typeof reply === "string" ? fauxAssistantMessage(reply) : reply;
 	};
 	h.respond(Array.from({ length: 200 }, () => step as never));
@@ -89,18 +96,30 @@ async function session(
 	return {
 		h,
 		asked,
+		/** From now on `answer` is told that Pi was restarted. */
+		restarting: () => {
+			restarted = true;
+		},
 		folder,
-		/** The requests of `who`, once there are `count`. */
-		requests: async (who: string, count: number) => {
-			const end = Date.now() + 30_000;
+		/** The first request of `who` whose last message matches, once it is there. */
+		seen: async (who: string, what: RegExp) => {
+			const end = Date.now() + 20_000;
 			for (;;) {
-				const own = asked.filter((each) => each.who === who);
-				if (own.length >= count) return own;
+				const found = asked.find((each) => each.who === who && what.test(each.last));
+				if (found !== undefined) return found.last;
 				if (Date.now() > end)
-					throw new Error(`${who} asked ${own.length} times: ${JSON.stringify(asked.map((a) => [a.who, a.last]))}`);
+					throw new Error(
+						`${who} never got ${what}: ${JSON.stringify(
+							asked.map((a) => [a.who, a.last]),
+							null,
+							1,
+						)}`,
+					);
 				await new Promise((resolve) => setTimeout(resolve, 20));
 			}
 		},
+		/** Whether any request of `who` ended with such a message. */
+		got: (who: string, what: RegExp) => asked.some((each) => each.who === who && what.test(each.last)),
 		subagent: async (name: string) => {
 			const found = [...(await settings()).conversations].find(([, each]) => each.name === name);
 			assert(found, `no subagent ${name}`);
@@ -114,8 +133,7 @@ async function session(
 					[...now.conversations.values()].some((each) => each.name === name && each.archived === true),
 				within(`${name} put away`, context),
 			),
-		stop: async (key: ReturnType<typeof conversationKey>) =>
-			stopConversation(await h.harness(context), key, context),
+		stop: async (key: ReturnType<typeof conversationKey>) => stopConversation(await h.harness(context), key, context),
 	};
 }
 
@@ -128,6 +146,11 @@ function gate() {
 	return { opened, open };
 }
 
+const ASK = "tools.oracle__tools__ask";
+const LOCK = "Oracle: Is the lock needed?";
+const spawnThread = (name: string, task: string) =>
+	`await tools.pi__subagents__tools__spawn({ name: "${name}", task: ${JSON.stringify(`THREAD ${name}. ${task}`)} });`;
+
 it("answers at once and reports later, while the asking agent goes on", async (t) => {
 	const thinking = gate();
 	const s = await session(t, async ({ who, last }) => {
@@ -135,19 +158,215 @@ it("answers at once and reports later, while the asking agent goes on", async (t
 			await thinking.opened;
 			return "Yes, it is needed.";
 		}
-		if (last.includes("Go")) return script('return await tools.oracle__tools__ask({ task: "Is the lock needed?" })');
-		return last.includes("report on") ? "Thanks." : "I asked.";
+		return last.includes("Go") ? script(`return await ${ASK}({ task: "Is the lock needed?" })`) : "Fine.";
 	});
-	assert.equal((await s.h.ask("Go", context)).status, "done");
-	const [, afterCall] = await s.requests("main", 2);
-	console.log(afterCall!.last);
-	const oracle = await s.subagent("Oracle: Is the lock needed?");
-	assert.equal((await s.h.ask("Are you there?", context)).status, "done", "it answers while the oracle thinks");
+	assert.equal((await s.h.ask("Go", context)).status, "done", "the turn ends while the oracle thinks");
+	assert.match(await s.seen("main", /"started"/), /"name":"Oracle: Is the lock needed\?","model":"Faux\/faux-/);
+	assert.equal((await s.h.ask("Are you there?", context)).status, "done");
+	assert.equal(s.got("main", /report on/), false);
 	thinking.open();
-	const reported = (await s.requests("main", 4)).at(-1)!;
-	console.log(reported.last);
-	await s.archived("Oracle: Is the lock needed?");
-	const [first] = await s.requests("oracle", 1);
-	console.log(first!.last);
-	void oracle;
+	const report = await s.seen("main", /report on/);
+	assert.match(
+		report,
+		/<sender kind="subagent" conversation="\d+" name="Oracle: Is the lock needed\?" outcome="answered"\/>/,
+	);
+	assert.match(report, /The Oracle's report on "Is the lock needed\?" \(Faux\/.*another model's advice/);
+	assert.match(report, /\n\nYes, it is needed\.$/);
+	await s.archived(LOCK);
+	// People who open it see the question first: its role is in its system prompt.
+	assert.match(await s.seen("oracle", /./), /^<sender [^\n]*\/>\nIs the lock needed\?$/);
+	assert.doesNotMatch(s.asked.find(({ who }) => who === "main")!.all, /You are Oracle/);
+});
+
+it("gives the answer in the call that waits, and no report", async (t) => {
+	const s = await session(t, ({ who, last }) => {
+		if (who === "oracle") return "Yes.";
+		return last.includes("Go") ? script(`return await ${ASK}({ task: "Is the lock needed?", wait: true })`) : "Fine.";
+	});
+	await s.h.ask("Go", context);
+	assert.match(await s.seen("main", /"answer"/), /\{"answer":"Yes\.","model":"Faux\/faux-/);
+	await s.archived(LOCK);
+	assert.equal(s.got("main", /report on/), false);
+});
+
+it("reports to the thread that asked, and passes on what the thread then answers", async (t) => {
+	const thinking = gate();
+	const s = await session(t, async ({ who, last }) => {
+		if (who === "oracle") {
+			await thinking.opened;
+			return "Yes.";
+		}
+		if (who === "Locks" && last.includes("THREAD"))
+			return script(`return await ${ASK}({ task: "Is the lock needed?" })`);
+		if (who === "Locks") return last.includes("report on") ? "I keep the lock." : "I wait for the oracle.";
+		return last.includes("Go") ? script(spawnThread("Locks", "Look at them.")) : "Fine.";
+	});
+	await s.h.ask("Go", context);
+	await s.seen("main", /I wait for the oracle/);
+	thinking.open();
+	assert.match(await s.seen("Locks", /report on/), /\n\nYes\.$/);
+	assert.match(await s.seen("main", /I keep the lock/), /name="Locks" outcome="answered"/);
+	assert.equal(s.got("main", /report on/), false);
+	await s.archived(LOCK);
+});
+
+for (const how of ["stopped", "archived"] as const)
+	it(`gives the main agent the report of a thread that was ${how} meanwhile`, async (t) => {
+		const thinking = gate();
+		const s = await session(t, async ({ who, last }) => {
+			if (who === "oracle") {
+				await thinking.opened;
+				return "Yes.";
+			}
+			if (who === "Locks" && last.includes("THREAD"))
+				return script(`await ${ASK}({ task: "Is the lock needed?" }); await new Promise(() => {});`);
+			if (last.includes("Go")) return script(spawnThread("Locks", "Look at them."));
+			return last.includes("Put it away")
+				? script('await tools.pi__subagents__tools__stop({ name: "Locks", archive: true })')
+				: "Fine.";
+		});
+		await s.h.ask("Go", context);
+		await s.seen("oracle", /./);
+		if (how === "stopped") await s.stop((await s.subagent("Locks")).key);
+		else {
+			await s.h.ask("Put it away", context);
+			await s.archived("Locks");
+		}
+		thinking.open();
+		const report = await s.seen("main", /report on/);
+		assert.match(report, new RegExp(`"Locks" asked for it and was ${how} before it came.*\\n\\nYes\\.$`, "s"));
+		assert.equal(s.got("Locks", /report on/), false);
+	});
+
+it("tries the next model when the account can't use one, and reports any other failure", async (t) => {
+	let tries = 0;
+	const s = await session(t, ({ who, last }) => {
+		if (who === "oracle")
+			return last.includes("Broken") || tries++ === 0
+				? fauxAssistantMessage([], {
+						stopReason: "error",
+						errorMessage: last.includes("Broken") ? "invalid request" : "404 model not found",
+					})
+				: "Yes.";
+		if (last.includes("Go")) return script(`return await ${ASK}({ task: "Is the lock needed?" })`);
+		return last.includes("Try") ? script(`return await ${ASK}({ task: "Broken", title: "Is it broken?" })`) : "Fine.";
+	});
+	await s.h.ask("Go", context);
+	assert.match(await s.seen("main", /report on/), /\n\nYes\.$/);
+	assert.match(await s.seen("oracle", /takes over/), /Do the task above/);
+	await s.h.ask("Try", context);
+	const failure = await s.seen("main", /gave no answer/);
+	assert.match(failure, /outcome="failed"/);
+	assert.match(failure, /The Oracle .*gave no answer on "Is it broken\?"\. Nothing more comes.*invalid request/s);
+});
+
+it("reports a person's stop, and is silent when the main agent stopped it itself", async (t) => {
+	const s = await session(t, async ({ who, last }) => {
+		if (who === "oracle") return new Promise<never>(() => {});
+		if (last.includes("Go")) return script(`return await ${ASK}({ task: "Is the lock needed?" })`);
+		if (last.includes("Again")) return script(`return await ${ASK}({ task: "And now?" })`);
+		if (last.includes("Stop it"))
+			return script('await tools.pi__subagents__tools__stop({ name: "Oracle: And now?" })');
+		return "Fine.";
+	});
+	await s.h.ask("Go", context);
+	await s.seen("oracle", /lock/);
+	await s.stop((await s.subagent(LOCK)).key);
+	assert.match(await s.seen("main", /gave no answer/), /outcome="stopped".*It was stopped before it answered\.$/s);
+	await s.h.ask("Again", context);
+	await s.seen("oracle", /now/);
+	await s.h.ask("Stop it", context);
+	await s.archived("Oracle: And now?");
+	await s.h.ask("Anything new?", context);
+	assert.equal(s.got("main", /on "And now\?"/), false);
+});
+
+it("goes on after a restart of Pi, and reports to a call that no longer waits", async (t) => {
+	const s = await session(t, async ({ who, last }, before) => {
+		if (who === "oracle") return before ? new Promise<never>(() => {}) : "Yes.";
+		return last.includes("Go") ? script(`return await ${ASK}({ task: "Is the lock needed?", wait: true })`) : "Fine.";
+	});
+	void s.h.ask("Go", context).catch(() => {});
+	await s.seen("oracle", /lock/);
+	s.restarting();
+	await s.h.restart(context);
+	assert.match(await s.seen("main", /report on/), /\n\nYes\.$/);
+	await s.archived(LOCK);
+});
+
+it("starts no second one on the same question, no more than six, and none by an adviser", async (t) => {
+	const s = await session(t, async ({ who, last, all }) => {
+		if (who === "oracle") {
+			if (!last.includes("nested")) return new Promise<never>(() => {});
+			return all.includes("codemode") && !/refused|Error/.test(last)
+				? script(`return await ${ASK}({ task: "x" }).catch((error) => "refused " + error)`)
+				: "Done.";
+		}
+		if (last.includes("Twice"))
+			return script(`await ${ASK}({ task: "a" }); return await ${ASK}({ task: "a" }).catch((e) => "refused " + e)`);
+		if (last.includes("Many"))
+			return script(
+				`const all = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => ${ASK}({ task: "b" + n }).then(() => "ok", (e) => "refused " + e))); return all`,
+			);
+		return "Fine.";
+	});
+	await s.h.ask("Twice", context);
+	assert.match(await s.seen("main", /refused/), /"Oracle: a" is already at work on exactly this/);
+	await s.h.ask("Many", context);
+	const many = await s.seen("main", /6 advisers are at work already/);
+	assert.equal(many.match(/"ok"/g)?.length, 5, many);
+});
+
+it("stops a chain of reports that each start another adviser", async (t) => {
+	let round = 0;
+	const s = await session(t, ({ who, last }) => {
+		if (who === "oracle") return "Ask again.";
+		if (last.includes("Go") || last.includes("report on"))
+			return script(`return await ${ASK}({ task: "Round ${++round}" }).catch((e) => "refused " + e)`);
+		return "Fine.";
+	});
+	await s.h.ask("Go", context);
+	assert.match(await s.seen("main", /refused/), /Each of the last 5 reports led to another adviser/);
+	assert.equal(round, 7);
+});
+
+it("lets one developer at a time change the files of a folder", async (t) => {
+	const implement = (folder?: string) =>
+		`await tools.developer__tools__implement({ task: "Do it ${folder ?? "here"}"${folder === undefined ? "" : `, folder: "${folder}"`} })`;
+	const s = await session(t, async ({ who, last }) => {
+		if (who === "developer") return new Promise<never>(() => {});
+		if (!last.includes("Go")) return "Fine.";
+		return script(
+			`const all = []; for (const go of [async () => ${implement()}, async () => ${implement(`${s.folder}/sub`)}, async () => ${implement("/elsewhere")}]) ` +
+				'all.push(await go().then(() => "ok", (e) => "refused " + e)); return all',
+		);
+	});
+	await s.h.ask("Go", context);
+	const said = await s.seen("main", /refused/);
+	assert.match(said, /\["ok","refused [^"]*\\"Developer: Do it here\\" is already changing files in [^"]*","ok"\]/);
+	assert.match(await s.seen("developer", /./), /Do it here$/);
+});
+
+it("stops an adviser when its time is over, and says so", async (t) => {
+	const folder = realpathSync(mkdtempSync(join(tmpdir(), "consultation-plugin-")));
+	t.after(() => rmSync(folder, { recursive: true, force: true }));
+	symlinkSync(fileURLToPath(new URL("../../../node_modules", import.meta.url)), join(folder, "node_modules"));
+	const hasty = join(folder, "oracle");
+	cpSync(root("oracle"), hasty, {
+		recursive: true,
+		filter: (from) => !/node_modules|\/test($|\/)/.test(from.slice(root("oracle").length - 1)),
+	});
+	const worker = join(hasty, "worker.ts");
+	writeFileSync(worker, readFileSync(worker, "utf8").replace("minutes: 45", "minutes: 0.01"));
+	const s = await session(
+		t,
+		({ who, last }) => {
+			if (who === "oracle") return new Promise<never>(() => {});
+			return last.includes("Go") ? script(`return await ${ASK}({ task: "Is the lock needed?" })`) : "Fine.";
+		},
+		[hasty],
+	);
+	await s.h.ask("Go", context);
+	assert.match(await s.seen("main", /gave no answer/), /outcome="failed".*had worked for its 0\.01 minutes/s);
+	await s.archived(LOCK);
 });
