@@ -273,6 +273,30 @@ describe("beside other plugins", () => {
 		await open.say("Go on.");
 	});
 
+	it("waits for an adviser at work", async () => {
+		let finish = () => {};
+		const working = new Promise<void>((resolve) => {
+			finish = resolve;
+		});
+		const open = await session({
+			plugins: [folder("../../oracle")],
+			answer: (body) => {
+				if (lastText(body).endsWith("Ask the Oracle."))
+					return call('return await tools.oracle__tools__ask({ task: "Is it right?" })');
+				if (all(body).includes("Hello.")) return { text: "Noted.", usage: LARGE };
+				return { text: "It is.", usage: { read: 1_000 }, after: working };
+			},
+		});
+		await open.say("Hello.");
+		await open.say(LONG);
+		await open.say("Ask the Oracle.");
+		await eventually("the adviser", () => open.api.requests.some((body) => !all(body).includes("Hello.")));
+		await wait(PAUSE);
+		assert.equal(open.summaries().length, 0);
+		finish();
+		await open.paused(1);
+	});
+
 	it("does nothing where the plugin it is a fork of is installed", async () => {
 		const open = await session({ plugins: [folder("../../../test/fake-original")] });
 		await open.say("Hello.");
