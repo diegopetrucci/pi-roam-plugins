@@ -31,7 +31,7 @@ Its write and edit tools refuse files outside the working folder, also when a sy
 ## Good to know
 
 - The subagent sees none of your conversation, only what your agent puts in the task.
-- It works in the same folder as your agent, so both can edit the same files. Your agent is told to leave them alone until the report, and a second developer isn't started in that folder meanwhile.
+- It works in the same folder as your agent, so both can edit the same files. Your agent is told to leave them alone until the report, and a second developer isn't started in that folder meanwhile, nor while you have the first one work on after its report.
 - You can watch it work in the session's list of subagents, write to it and stop it there. Changes it already made stay. It is archived once it has reported.
 - It has 60 minutes for one task. A failure, a stop and the end of that time are reported too.
 - At most six of these subagents work in a session at once, those of the other three plugins included. After five reports in a row that each started another one, your agent has to go on without, until you write.
