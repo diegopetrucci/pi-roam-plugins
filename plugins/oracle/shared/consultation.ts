@@ -5,7 +5,7 @@
 // one, and ends in exactly one of these: the answer in the call that waits for it, or a report to the conversation that
 // asked. A call that waits and is cut off gets the report too. Pi Roam's own `spawn` can't do this: it is refused for
 // subagents, so a thread couldn't ask, and it reports a model that isn't available instead of trying another.
-import { AssistantEntry, type Context, obj, reportError, until, withTicks } from "@earendil-works/pi-roam/v1";
+import { AssistantEntry, type Context, reportError, until, withTicks } from "@earendil-works/pi-roam/v1";
 import {
 	conversationId,
 	conversationKey,
@@ -18,7 +18,6 @@ import {
 import {
 	type ConversationId,
 	chord,
-	defineSignal,
 	defineTask,
 	InboxDoc,
 	LiveDoc,
@@ -78,13 +77,13 @@ export type Ending = {
 	readonly label: string;
 };
 
-type At = { readonly adviser: ConversationId; readonly attempt: number };
+/** `clock`: its time, which runs once it has the task; null before, also when the models so far weren't there at all. */
+type At = { readonly adviser: ConversationId; readonly attempt: number; readonly clock: TaskId | null };
 export type Phase =
 	| { phase: "register" }
-	/** `asked`: it has the task already, and its time runs. Not so when the models before weren't there at all. */
-	| ({ phase: "give"; asked: boolean } & At)
+	| ({ phase: "give" } & At)
 	| ({ phase: "work" } & At)
-	| ({ phase: "change-model"; asked: boolean } & At)
+	| ({ phase: "change-model" } & At)
 	/** Puts the adviser away. `ending`: not said yet, the call waits for it. `follow`: the thread's answer is awaited. */
 	| { phase: "put-away"; adviser: ConversationId; ending: Ending | null; follow: ConversationId | null }
 	/** The report woke a thread that had ended its turn: what it now answers goes to the main agent. */
@@ -96,11 +95,10 @@ export type Sources = {
 	readonly harness: { readonly value: OpenHarness | undefined };
 };
 
-/** The adviser's time is over. */
-const TimeUp = defineSignal({ name: "advisers.time-up", version: 1, schema: obj({}) });
-const TIME_UP = "time-up";
 const FOLLOWED = "followed";
 const settledKey = (attempt: number) => `settled-${attempt}`;
+
+type ClockPhase = { phase: "tick"; left: number } | { phase: "over" };
 
 export type ConsultationTasks = ReturnType<typeof consultationTasks>;
 
@@ -109,11 +107,7 @@ export function consultationTasks(plugin: string, sources: Sources) {
 	 * Stops the adviser when its time is over. It counts short sleeps instead of one deadline, so that the hours a
 	 * computer is asleep, or Pi is stopped, don't count.
 	 */
-	const Clock = defineTask<
-		{ readonly consultation: TaskId; readonly adviser: ConversationId; readonly tick: number },
-		{ phase: "tick"; left: number },
-		null
-	>({
+	const Clock = defineTask<{ readonly adviser: ConversationId; readonly tick: number }, ClockPhase, null>({
 		name: `${consultationName(plugin)}-clock`,
 		version: 1,
 		initial: () => ({ phase: "tick", left: TICKS + 1 }),
@@ -129,10 +123,10 @@ export function consultationTasks(plugin: string, sources: Sources) {
 						}),
 						context,
 					);
-				await runtime.commit(async (tx) => {
-					await tx.signal(input.consultation, TimeUp, TIME_UP, {});
-					return undefined;
-				}, context);
+				// Said before the stop, in a commit of its own: whoever gives the adviser more work reads it in theirs.
+				return runtime.commit(() => ({ status: "running", checkpoint: { phase: "over" } }), context);
+			},
+			over: async ({ input }, runtime, context) => {
 				await (await runtime.conversation(input.adviser, context))?.abort(context);
 				return runtime.commit(() => DONE, context);
 			},
@@ -164,26 +158,26 @@ export function consultationTasks(plugin: string, sources: Sources) {
 						context,
 					);
 				}
-				return next(runtime, { phase: "give", adviser: adviser!, attempt: 0, asked: false }, context);
+				return next(runtime, { phase: "give", adviser: adviser!, attempt: 0, clock: null }, context);
 			},
 
 			give: async ({ input, state }, runtime, context) => {
-				const { adviser, attempt, asked } = state.checkpoint;
+				const { adviser, attempt, clock } = state.checkpoint;
 				const { model, label } = input.attempts[attempt]!;
-				if (asked && (await isLate(runtime, context)))
-					return next(runtime, putAway(adviser, late(input, label)), context);
 				if (model !== undefined && runtime.models.getModel(model.provider, model.model) === undefined)
 					return next(runtime, without(state.checkpoint, input, "it isn't there"), context);
 				const settings = await known(sources, context);
 				const conversation = (await runtime.conversation(adviser, context))!;
 				return runtime.commit(async (tx) => {
+					if (await isOver(tx, clock))
+						return { status: "running", checkpoint: putAway(adviser, late(input, label)) };
 					// A person's Stop that came before this: it found nothing at work, and must still hold.
 					if ((await tx.doc(StopsDoc, adviser)).count > 0)
 						return { status: "running", checkpoint: putAway(adviser, { ...STOPPED, label }) };
 					await conversation.admit(tx, {
 						...inputDraft(
 							authorOf(settings, runtime.conversationId),
-							asked
+							clock !== null
 								? `${label} takes over: the model before it isn't available. Do the task above.`
 								: input.task,
 							[],
@@ -192,34 +186,36 @@ export function consultationTasks(plugin: string, sources: Sources) {
 						requestId: `consultation:${runtime.taskId}:${attempt}`,
 						notify: { taskId: runtime.taskId, key: settledKey(attempt) },
 					});
-					if (!asked)
-						await tx.createTask(
+					const running =
+						clock ??
+						(await tx.createTask(
 							Clock,
-							{ consultation: runtime.taskId, adviser, tick: (input.minutes * 60_000) / TICKS },
+							{ adviser, tick: (input.minutes * 60_000) / TICKS },
 							{ ownership: { kind: "task", taskId: runtime.taskId } },
-						);
+						));
 					return {
 						status: "sleeping",
 						signals: [SubmissionSettled.key(settledKey(attempt))],
-						checkpoint: { phase: "work", adviser, attempt },
+						checkpoint: { phase: "work", adviser, attempt, clock: running },
 					};
 				}, context);
 			},
 
 			work: async ({ input, state }, runtime, context) => {
-				const { adviser, attempt } = state.checkpoint;
+				const { adviser, attempt, clock } = state.checkpoint;
 				const settled = await runtime.readSignal(SubmissionSettled, settledKey(attempt), context);
 				if (settled?.kind !== "value") throw new Error(`${plugin}: a consultation woke without its answer`);
 				const { label } = input.attempts[attempt]!;
-				const over = await isLate(runtime, context);
+				let over = false;
 				let ending: Ending | undefined;
 				await runtime.commit(async (tx) => {
+					over = await isOver(tx, clock);
 					ending = { ...(await endingOf(tx, adviser, settled.value)), label };
 					return undefined;
 				}, context);
 				const more = attempt + 1 < input.attempts.length && !over;
 				if (more && ending!.state === "failed" && isUnavailable(ending!.text))
-					return next(runtime, { phase: "change-model", adviser, attempt: attempt + 1, asked: true }, context);
+					return next(runtime, { phase: "change-model", adviser, attempt: attempt + 1, clock }, context);
 				await endClock(runtime, context);
 				if (ending!.state === "stopped" && over) ending = late(input, label);
 				if (input.wait) return next(runtime, putAway(adviser, ending!), context);
@@ -234,7 +230,7 @@ export function consultationTasks(plugin: string, sources: Sources) {
 			},
 
 			"change-model": async ({ input, state }, runtime, context) => {
-				const { adviser, attempt, asked } = state.checkpoint;
+				const { adviser, attempt, clock } = state.checkpoint;
 				const { model } = input.attempts[attempt]!;
 				const open = await opened(sources, context);
 				const agent = withTicks(open.objects!.agent, "configure");
@@ -256,7 +252,7 @@ export function consultationTasks(plugin: string, sources: Sources) {
 					);
 					await open.ready(context);
 				}
-				return next(runtime, { phase: "give", adviser, attempt, asked }, context);
+				return next(runtime, { phase: "give", adviser, attempt, clock }, context);
 			},
 
 			"put-away": async ({ input, state }, runtime, context) => {
@@ -339,18 +335,19 @@ const next = (runtime: Runtime, checkpoint: Phase, context: Context) =>
 	runtime.commit(() => ({ status: "running", checkpoint }), context);
 
 /** What comes after a model that can't be used, `why`: the next one, or the end. */
-function without(
-	{ adviser, attempt, asked }: At & { readonly asked: boolean },
-	{ attempts }: Consultation,
-	why: string,
-): Phase {
-	if (attempt + 1 < attempts.length) return { phase: "change-model", adviser, attempt: attempt + 1, asked };
+function without({ adviser, attempt, clock }: At, { attempts }: Consultation, why: string): Phase {
+	if (attempt + 1 < attempts.length) return { phase: "change-model", adviser, attempt: attempt + 1, clock };
 	const { label } = attempts[attempt]!;
 	return putAway(adviser, failed(`The model ${label} can't be used: ${why}.`, label));
 }
 
-const isLate = async (runtime: Runtime, context: Context) =>
-	(await runtime.readSignal(TimeUp, TIME_UP, context)) !== undefined;
+/** Whether the time of `clock` is up. */
+async function isOver(tx: Tx, clock: TaskId | null): Promise<boolean> {
+	const state = clock === null ? undefined : (await tx.task(clock))?.state;
+	if (state === undefined) return false;
+	if (state.status === "completing" || state.status === "terminal") return state.outcome.status === "completed";
+	return (state.checkpoint as ClockPhase | undefined)?.phase === "over";
+}
 
 const late = ({ minutes }: Consultation, label: string) =>
 	failed(`It was stopped: it had worked for its ${minutes} minutes without an answer.`, label);
@@ -565,7 +562,7 @@ export async function isUnderWay(tx: Tx, consultation: TaskId): Promise<boolean>
 	// Cast: the task's own, as its definition stored it. None: it hasn't begun.
 	const at = state.checkpoint as Phase | undefined;
 	if (at === undefined || at.phase === "register") return false;
-	return at.phase === "give" || at.phase === "change-model" ? at.asked : true;
+	return at.phase === "give" || at.phase === "change-model" ? at.clock !== null : true;
 }
 
 /** Whether `conversation` is an adviser's own. */

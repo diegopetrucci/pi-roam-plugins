@@ -522,6 +522,34 @@ it("gives the task and its time to the next model when the first is gone before 
 	assert.match(await s.seen("main", /gave no answer/), /had worked for its 45 minutes/);
 });
 
+it("gives the next model no work once the time is up, however close the two come", async (t) => {
+	const s = await session(
+		t,
+		({ who, last }) => {
+			if (who === "oracle" && /takes over/.test(last)) return new Promise<never>(() => {});
+			if (who === "oracle")
+				return fauxAssistantMessage([], { stopReason: "error", errorMessage: "404 model not found" });
+			return last.endsWith("\nGo") ? script(`return await ${ASK}({ task: "Is the lock needed?" })`) : "Fine.";
+		},
+		[
+			patched(
+				t,
+				"shared/consultation.ts",
+				"(input.minutes * 60_000)",
+				"600",
+				// Right before the commit that gives it the task: the time ends here, with nothing at work to stop.
+				"const conversation = (await runtime.conversation(adviser, context))!;",
+				"const conversation = (await runtime.conversation(adviser, context))!;\n" +
+					"if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 2000));",
+			),
+		],
+	);
+	await s.h.ask("Go", context);
+	assert.match(await s.seen("main", /gave no answer/), /had worked for its 45 minutes/);
+	await s.archived(LOCK);
+	assert.equal(s.asked.filter(({ who }) => who === "oracle").length, 1);
+});
+
 it("reports it when the next model is refused, long after the call", async (t) => {
 	const thinking = gate();
 	const s = await session(
