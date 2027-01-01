@@ -20,6 +20,8 @@ Ask your agent, for example "ask the contrarian about this migration plan". It c
 
 The contrarian makes the strongest case against what you are about to do, and says which objections it could confirm. If your session runs on a Claude model it uses a GPT model, and the other way round. With only one of them signed in, it uses the strongest model there is. To use another model, name it in your request.
 
+It works in the background, often for some minutes: your agent goes on or ends its turn, and the contrarian's report reaches it later as a message. A subagent, such as a thread of a project, can ask too and gets the report itself.
+
 ## What the subagent can do
 
 It can read files, search and list them, and run read-only `git` and `gh` commands. It can't edit files or run other commands.
@@ -30,8 +32,11 @@ It also has code mode and the tools of **every connected MCP server**. Those run
 
 - The subagent sees none of your conversation, only what your agent puts in the task.
 - It works in your session's folder, or in another one if you name it.
-- You can watch it work in the session's list of subagents. It is archived once it has answered.
+- You can watch it work in the session's list of subagents, write to it and stop it there. It is archived once it has reported.
+- It has 30 minutes for one task. A failure, a stop and the end of that time are reported too.
+- At most six of these subagents work in a session at once, those of the other three plugins included. After five reports in a row that each started another one, your agent has to go on without, until you write.
 - It needs Pi Roam's own subagents and code mode to be on.
+- **Changed after 0.1.4:** the tool no longer answers with the report. A script of yours that needs it in the call passes `wait: true`, which holds your agent until then.
 - If your account can't use the chosen model, the next best one is tried, up to three.
 - To turn it off, or take one of its tools away, open **Settings → Agent tools → Contrarian**.
 
