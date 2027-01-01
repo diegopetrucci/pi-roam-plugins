@@ -2,6 +2,8 @@
 
 A Pi Roam plugin that quotes the text you select in an answer in your message.
 
+![On the left, a sentence is selected in an answer, with the Reply button above it. On the right, the same sentence is quoted in the message, with a reply written below it.](https://raw.githubusercontent.com/diegopetrucci/pi-roam-plugins/main/docs/images/quote-reply.png)
+
 ## Install
 
 ```bash

@@ -1,6 +1,6 @@
 {
 	"name": "pi-roam-contrarian",
-	"version": "0.1.3",
+	"version": "0.1.4",
 	"description": "A Pi Roam plugin that lets your agent ask a strong model of another family to argue against a plan, a design or a conclusion.",
 	"keywords": [
 		"pi-roam-plugin",

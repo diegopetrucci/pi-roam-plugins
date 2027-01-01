@@ -2,6 +2,11 @@
 
 Notable user-facing changes to this package are listed here, newest first.
 
+## [0.1.4] - 2027-01-01
+
+- Scheduled prompts now give their date in words, such as "Thursday, 31 December 2026 at 21:45 (Europe/Berlin, UTC+01:00)". Before, it was "2026-12-31T21:45+01:00[Europe/Berlin]".
+- The README now shows a picture of the plugin.
+
 ## [0.1.3] - 2026-12-31
 
 - No changes to the plugin. Its README now tells users of the Mac app to install from the `release` branch, which follows the latest release.

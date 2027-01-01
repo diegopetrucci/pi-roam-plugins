@@ -2,6 +2,10 @@
 
 Notable user-facing changes to this package are listed here, newest first.
 
+## [0.1.4] - 2027-01-01
+
+- No changes to the plugin. Its README now shows a picture of it.
+
 ## [0.1.3] - 2026-12-31
 
 - No changes to the plugin. Its README now tells users of the Mac app to install from the `release` branch, which follows the latest release.

@@ -16,6 +16,10 @@ A collection of [Pi Roam](https://pi.dev) plugins I made. (Also see: [pi-extensi
 - [`notify`](./plugins/notify): Notifies you when an agent finishes, on your computer or your phone.
 - [`scheduler`](./plugins/scheduler): Sends a prompt to a session's agent at a set time, on the days you choose.
 
+### Context
+
+- [`context-cap`](./plugins/context-cap): Compacts conversations at about 400,000 tokens on models with a larger context window.
+
 ### Writing
 
 - [`quote-reply`](./plugins/quote-reply): Quotes the text you select in an answer in your message.
@@ -51,6 +55,8 @@ npm run ci
 The page tests (`plugins/*/test/*.test.tsx` and `test/*.page.mjs`) run in Chrome or Chromium and fail when they find neither. To use another binary, set `CHROMIUM_BIN` to its path.
 
 The subagent plugins share the code in `shared/subagent`. Edit it there, then run `npm run sync:shared` to copy it into each plugin.
+
+`.gnosis` holds the reasons and decisions that the code can't tell you. Read and add to it with [`gn`](https://github.com/skorokithakis/gnosis#installation), such as `gn search "release OR npm"`. On macOS, `brew install --cask skorokithakis/tap/gnosis` installs it. The checks don't need it.
 
 To try your changes, install the checkout once with `pi-roam plugin install "$PWD"`, then run `pi-roam apply` after each edit.
 

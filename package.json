@@ -1,6 +1,6 @@
 {
 	"name": "pi-roam-plugins",
-	"version": "0.5.0",
+	"version": "0.6.0",
 	"description": "A collection of Pi Roam plugins.",
 	"keywords": [
 		"pi-roam-plugin",
@@ -26,6 +26,9 @@
 	},
 	"peerDependencies": {
 		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"overrides": {
+		"ws": "8.23.4"
 	},
 	"engines": {
 		"node": ">=26.15.1"

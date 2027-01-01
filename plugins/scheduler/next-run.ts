@@ -1,4 +1,4 @@
-// When a plan runs next: pure, on the server's `Temporal`.
+// When a plan runs next, and how that time is written: pure, on the server's `Temporal`.
 import type { EpochMs } from "@earendil-works/pi-roam/v1";
 import type { Plan } from "./contract.ts";
 
@@ -28,4 +28,14 @@ export function nextRun({ time, days, timeZone }: Pick<Plan, "time" | "days" | "
 		if (at > after) return at as EpochMs;
 	}
 	throw new Error("scheduler: a plan has at least one day");
+}
+
+/**
+ * `at` for a person and an agent to read alike, always in English: "Thursday, 31 December 2026 at 21:45 (Europe/Berlin,
+ * UTC+01:00)". The offset tells apart the two times of a night whose clock repeats an hour.
+ */
+export function written(at: EpochMs, timeZone: string): string {
+	const time = Temporal.Instant.fromEpochMilliseconds(at).toZonedDateTimeISO(timeZone);
+	const text = time.toLocaleString("en-GB", { dateStyle: "full", timeStyle: "short" });
+	return `${text} (${time.timeZoneId}, UTC${time.offset})`;
 }
