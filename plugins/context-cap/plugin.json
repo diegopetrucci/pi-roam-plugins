@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "context-cap",
+	"version": "0.1.0",
+	"title": "Context cap",
+	"description": "Compacts conversations on models with a very large context window as if it were 350,000 tokens.",
+	"requires": ["pi.harness", "pi.providers"]
+}

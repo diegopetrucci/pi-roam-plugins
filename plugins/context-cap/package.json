@@ -1,0 +1,40 @@
+{
+	"name": "pi-roam-context-cap",
+	"version": "0.1.0",
+	"description": "A Pi Roam plugin that compacts conversations on models with a very large context window as if it were 350,000 tokens.",
+	"keywords": [
+		"pi-roam-plugin",
+		"pi-roam",
+		"pi",
+		"context",
+		"compaction",
+		"tokens"
+	],
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/diegopetrucci/pi-roam-plugins.git",
+		"directory": "plugins/context-cap"
+	},
+	"type": "module",
+	"exports": {
+		"./contract": "./contract.ts"
+	},
+	"files": [
+		"*",
+		"CHANGELOG.md",
+		"!test"
+	],
+	"publishConfig": {
+		"access": "public"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "^1.10.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "1.12.0"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	}
+}
