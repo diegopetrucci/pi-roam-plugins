@@ -62,6 +62,20 @@ describe("an answer shows", () => {
 	shows("no controls", "a\x1b[31mb\x1b]52;c;ZXZpbA==\x07c\x9b1md\0e \u202Egnp\u2066 \ud83d.", "abcd e gnp .");
 });
 
+describe("a Markdown table", () => {
+	shows(
+		"keeps escaped pipes in headings, cells and inline code",
+		[String.raw`| A\|B | Kind |`, "| --- | --- |", "| `x\\|y` | code |", String.raw`| a\|\|b | \| |`].join("\n"),
+		"A|B, Kind x|y, code a||b, |",
+	);
+	shows(
+		"distinguishes escaped pipes from separators after escaped backslashes",
+		String.raw`| path\\| x\\\|y |`,
+		String.raw`path\, x\|y`,
+	);
+	shows("does not change backslashes in code outside a table", "Use `x\\|y`.", String.raw`Use x\|y.`);
+});
+
 describe("an answer's indented code is left out, and indented text kept", () => {
 	const cases: [what: string, markdown: string, text: string][] = [
 		["nested bullets", "- Build\n\n    - Compile\n    - Package\n\n- Ship", "• Build • Compile • Package • Ship"],
@@ -77,6 +91,12 @@ describe("an answer's indented code is left out, and indented text kept", () => 
 		["code after a rule of dashes", "Done.\n\n- - -\n    sample()\n\nNext.", "Done. Next."],
 		["code after a paragraph", "Ready.\n\n    one()\n    two()\n\nNext.", "Ready. Next."],
 		["code after a heading", "## Build\n    compile()\n\nDone.", "Build: Done."],
+		["code after an underlined heading", "Build\n===\n    compile()\n\nDone.", "Build Done."],
+		["code after a heading underlined with one dash", "Build\n-\n    compile()\n\nDone.", "Build Done."],
+		["code after a heading underlined with two", "Build\n--\n    compile()\n\nDone.", "Build Done."],
+		["a list item with its text on the next line", "- Build\n-\n    Ship", "• Build - Ship"],
+		["a dash on its own", "Done.\n\n-\n\nNext.", "Done. - Next."],
+		["an underline far in", "One\n    ===\n    two", "One two"],
 		["code after a heading in a list", "- ## Build\n      compile()\n\nDone.", "• ## Build Done."],
 		["a hash far in", "One\n    # Bar\n    two", "One Bar: two"],
 		["a paragraph that starts with a hash", "#123\n    is ready.", "#123 is ready."],
@@ -86,6 +106,15 @@ describe("an answer's indented code is left out, and indented text kept", () => 
 		["a paragraph's next line", "One\n    two", "One two"],
 	];
 	for (const [what, markdown, text] of cases) shows(what, markdown, text);
+});
+
+describe("HTML beside marks", () => {
+	shows("a break after stars that mark nothing", "Math: 2**<br>3**4.", "Math: 2** 3**4.");
+	shows("a break before tildes that mark nothing", "Keep ~~x<br/>~~ here.", "Keep ~~x ~~ here.");
+	shows("a block's tag beside stars that mark nothing", "Keep **<hr>text** here.", "Keep ** text** here.");
+	shows("bold around a tag", "Result: **<em>bold</em>** done.", "Result: bold done.");
+	shows("bold around code in HTML", "**<code>npm test</code>** passed.", "npm test passed.");
+	shows("struck text around a tag", "Keep ~~<b>old</b>~~ here.", "Keep old here.");
 });
 
 describe("a link shows its text only", () => {
@@ -98,6 +127,15 @@ describe("a link shows its text only", () => {
 		["an escaped closing bracket and a title", "[notes](\n  /a\\)b\n  (Read me)\n)"],
 		["an image with a title", '![notes](/a_(b_(c\\)d)) "Read ) here")'],
 		["a title on the next line", "[notes](/a_(b_(c))\n  'Read ( here')"],
+		["an address in angle brackets with an opening bracket", "[notes](<docs/a(b> (Title))"],
+		["an address in angle brackets with a closing one", "[notes](<docs/a)b>)"],
+		["an address in angle brackets with spaces, on its own line", '[notes](\n  <docs/one two)>\n  "title"\n)'],
+		["an escaped angle bracket in an address", "[notes](<docs/a\\>b(c> 'Title')"],
+		["an address like an HTML tag, with a title", '[notes](<a b(c> "title ) here")'],
+		["an address like an HTML tag, on its own line", "[notes](\n <span foo>\n 'title ) here'\n)"],
+		["a linked image", "[![notes](badge.svg)](https://ci.test/run)"],
+		["a linked image over several lines", "[![notes](\n  badge.svg\n)](\n  /run_(a_(b))\n  'Title'\n)"],
+		["a linked image with titles", '[![notes](badge.svg "status")](/run "Result")'],
 		["a bracket in a title", "[notes](/a 'part ) two')"],
 	];
 	for (const [what, link] of links) shows(what, `See ${link} today.`, "See notes today.");
@@ -148,6 +186,12 @@ it("takes little time for a text made to take long", () => {
 		),
 		"[a](\npath_(x)\n",
 		"[a](path                 ",
+		"[a](<",
+		"[a](<b>",
+		"[![a](b)](",
+		"[![a](<b c>",
+		"a\n-\n",
+		"**<br>",
 	]) {
 		const started = performance.now();
 		plainExcerpt(part.repeat(200_000), MAX);
