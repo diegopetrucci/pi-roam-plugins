@@ -189,8 +189,10 @@ it("answers at once and reports later, while the asking agent goes on", async (t
 		report,
 		/<sender kind="subagent" conversation="\d+" name="Oracle: Is the lock needed\?" outcome="answered"\/>/,
 	);
-	assert.match(report, /The Oracle's report on "Is the lock needed\?" \(Faux\/.*another model's advice/);
-	assert.match(report, /\n\nYes, it is needed\.$/);
+	assert.match(
+		report,
+		/"\/>\nYes, it is needed\.\n\nThis is the Oracle's report on "Is the lock needed\?" \(Faux\/.*another model's advice/,
+	);
 	await s.archived(LOCK);
 	// People who open it see the question first: its role is in its system prompt.
 	assert.match(await s.seen("oracle", /./), /^<sender [^\n]*\/>\nIs the lock needed\?$/);
@@ -223,7 +225,7 @@ it("reports to the thread that asked, and passes on what the thread then answers
 	await s.h.ask("Go", context);
 	await s.seen("main", /I wait for the oracle/);
 	thinking.open();
-	assert.match(await s.seen("Locks", /report on/), /\n\nYes\.$/);
+	assert.match(await s.seen("Locks", /report on/), /\nYes\.\n\nThis is/);
 	assert.match(await s.seen("main", /I keep the lock/), /name="Locks" outcome="answered"/);
 	assert.equal(s.got("main", /report on/), false);
 	await s.archived(LOCK);
@@ -256,7 +258,10 @@ for (const how of ["stopped", "archived"] as const)
 		}
 		thinking.open();
 		const report = await s.seen("main", /report on "Is the lock/);
-		assert.match(report, new RegExp(`"Locks" asked for it and was ${how} before it came.*\\n\\nYes\\.$`, "s"));
+		assert.match(
+			report,
+			new RegExp(`"Locks" asked for it and was ${how} before it came, so you get it\\.\\n\\nYes\\.`),
+		);
 		assert.equal(s.got("Locks", /report on/), false);
 	});
 
@@ -274,7 +279,7 @@ it("tries the next model when the account can't use one, and reports any other f
 		return last.includes("Try") ? script(`return await ${ASK}({ task: "Broken", title: "Is it broken?" })`) : "Fine.";
 	});
 	await s.h.ask("Go", context);
-	assert.match(await s.seen("main", /report on/), /\n\nYes\.$/);
+	assert.match(await s.seen("main", /report on/), /\nYes\.\n\nThis is/);
 	assert.match(await s.seen("oracle", /takes over/), /Do the task above/);
 	await s.h.ask("Try", context);
 	const failure = await s.seen("main", /gave no answer/);
@@ -312,7 +317,7 @@ it("goes on after a restart of Pi, and reports to a call that no longer waits", 
 	await s.seen("oracle", /lock/);
 	s.restarting();
 	await s.h.restart(context);
-	assert.match(await s.seen("main", /report on/), /\n\nYes\.$/);
+	assert.match(await s.seen("main", /report on/), /\nYes\.\n\nThis is/);
 	await s.archived(LOCK);
 });
 
