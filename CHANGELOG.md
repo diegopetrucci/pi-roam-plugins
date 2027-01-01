@@ -2,6 +2,13 @@
 
 Notable user-facing changes to this package are listed here, newest first.
 
+## [0.6.0] - 2027-01-01
+
+- New: [`context-cap`](./plugins/context-cap) 0.1.0. **On models with a larger context window, Pi now compacts a conversation at about 400,000 tokens. This is on after the update, for every session and its subagents, also those you already have.** A compaction can't be undone. Change the limit or turn it off in **Settings → Things → Context cap**.
+- [`scheduler`](./plugins/scheduler) 0.1.4: scheduled prompts give their date in words, such as "Thursday, 31 December 2026 at 21:45 (Europe/Berlin, UTC+01:00)".
+- [`notify`](./plugins/notify) 0.3.1: the ntfy topic's address has a line of its own on computers too, so that it can be read in full.
+- [`code-reviewer`](./plugins/code-reviewer), [`contrarian`](./plugins/contrarian), [`developer`](./plugins/developer) and [`oracle`](./plugins/oracle) 0.1.4, and [`quote-reply`](./plugins/quote-reply) 0.1.1: no changes to the plugins. Their READMEs now show a picture.
+
 ## [0.5.0] - 2026-12-31
 
 - New: [`quote-reply`](./plugins/quote-reply) 0.1.0 quotes part of an answer. Select the text and press **Reply**: it goes into your message as a quote, and you write your reply below it.

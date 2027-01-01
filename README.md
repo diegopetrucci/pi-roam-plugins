@@ -16,6 +16,14 @@ A collection of [Pi Roam](https://pi.dev) plugins I made. (Also see: [pi-extensi
 - [`notify`](./plugins/notify): Notifies you when an agent finishes, on your computer or your phone.
 - [`scheduler`](./plugins/scheduler): Sends a prompt to a session's agent at a set time, on the days you choose.
 
+### Context
+
+- [`context-cap`](./plugins/context-cap): Compacts conversations at about 400,000 tokens on models with a larger context window.
+
+### Project knowledge
+
+- [`gnosis`](./plugins/gnosis): Has agents look up and record a project's decisions with [gnosis](https://github.com/skorokithakis/gnosis).
+
 ### Writing
 
 - [`quote-reply`](./plugins/quote-reply): Quotes the text you select in an answer in your message.

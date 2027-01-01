@@ -2,6 +2,8 @@
 
 A Pi Roam plugin that sends a prompt to a session's agent at a set time, on the days you choose.
 
+![On the left, a schedule with its prompt, its time and its days, and when it ran last and runs next. On the right, the session: the prompt arrived under the schedule's name, and the agent answered it.](https://raw.githubusercontent.com/diegopetrucci/pi-roam-plugins/main/docs/images/scheduler.png)
+
 ## Install
 
 ```bash
