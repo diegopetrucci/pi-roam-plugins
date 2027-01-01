@@ -16,13 +16,14 @@ Prefer short sections and finish with a concise 'Bottom line' summary.
 
 ${inspectNotes("oracle__tools")}`;
 
-export default defineFacet((_host, self) =>
-	serveSubagent(self, OracleKind, SWITCHES, {
+export default defineFacet((host, self) =>
+	serveSubagent(host, self, OracleKind, SWITCHES, {
 		title: "Oracle",
-		name: "oracle",
+		plugin: "oracle",
 		verb: "ask",
-		description:
-			"A second opinion on analysis, debugging, a plan or a review, from a strong model of another family.",
+		description: "A second opinion on a hard bug, plan or risky decision from a strong model of another family.",
+		when: "Use it when a wrong guess is costly: a bug you can't explain after a real try, a choice that is hard to undo, a plan with many unknowns. Not for routine work or what a test can tell you.",
+		minutes: 45,
 		prompt: PROMPT,
 		tools: ["read"],
 		ownTools: (namespace) => inspectTools(namespace, "Oracle"),

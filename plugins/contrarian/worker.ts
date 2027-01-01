@@ -20,13 +20,14 @@ Return a concise markdown report with: Core claim or proposal being challenged; 
 
 ${inspectNotes("contrarian__tools")}`;
 
-export default defineFacet((_host, self) =>
-	serveSubagent(self, ContrarianKind, SWITCHES, {
+export default defineFacet((host, self) =>
+	serveSubagent(host, self, ContrarianKind, SWITCHES, {
 		title: "Contrarian",
-		name: "contrarian",
+		plugin: "contrarian",
 		verb: "ask",
-		description:
-			"The strongest case against a plan, design, assumption, bug hypothesis or conclusion, from a strong model of another family.",
+		description: "The strongest case against a plan, design or conclusion, from a strong model of another family.",
+		when: "Use it before you commit to something debatable or hard to undo, and when everyone agrees too easily. Give it the claim and your reasons. It attacks a decision; it doesn't review a diff.",
+		minutes: 30,
 		prompt: PROMPT,
 		tools: ["read"],
 		ownTools: (namespace) => inspectTools(namespace, "Contrarian"),
