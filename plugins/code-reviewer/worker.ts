@@ -37,13 +37,14 @@ State whether the change appears to match the requested task and note any missin
 
 ${inspectNotes("code_reviewer__tools")}`;
 
-export default defineFacet((_host, self) =>
-	serveSubagent(self, CodeReviewerKind, SWITCHES, {
+export default defineFacet((host, self) =>
+	serveSubagent(host, self, CodeReviewerKind, SWITCHES, {
 		title: "Code reviewer",
-		name: "code-reviewer",
+		plugin: "code-reviewer",
 		verb: "review",
-		description:
-			"An independent review of a change against its task, from a strong model of another family. Say in `task` what the change should do and where it is, such as uncommitted, a branch or a pull request.",
+		description: "An independent review of a finished change by a strong model of another family.",
+		when: "Use it before you hand over or merge a change that matters, as soon as it is written. Say in `task` what the change should do and where it is, such as uncommitted, a branch or a pull request.",
+		minutes: 30,
 		prompt: PROMPT,
 		tools: ["read"],
 		ownTools: (namespace) => inspectTools(namespace, "Code reviewer"),

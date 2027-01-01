@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const READ_ONLY = [
+  "consultation.ts",
   "inspect.ts",
   "model-preferences.ts",
   "models.ts",
@@ -16,7 +17,7 @@ const READ_ONLY = [
 const COPIES = {
   "code-reviewer": READ_ONLY,
   contrarian: READ_ONLY,
-  developer: ["subagent.ts"],
+  developer: ["consultation.ts", "subagent.ts"],
   oracle: READ_ONLY,
 };
 
