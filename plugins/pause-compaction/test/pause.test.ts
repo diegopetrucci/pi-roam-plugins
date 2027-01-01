@@ -142,6 +142,37 @@ describe("a long conversation that pauses", () => {
 		}
 	});
 
+	it("answers a message sent while the summary is written, and compacts after that", async () => {
+		const summary = Promise.withResolvers<void>();
+		const answer = Promise.withResolvers<void>();
+		s = await realSession({
+			answer: (body) => {
+				if (isSummary(body))
+					return { text: SUMMARY, usage: { read: 300_000, output: 5_000 }, after: summary.promise };
+				const held = lastText(body).endsWith("Wait.");
+				return { text: "Noted.", usage: { read: 1_000, write: 299_000 }, ...(held && { after: answer.promise }) };
+			},
+		});
+		const { send, api, tally } = s;
+		await send("Hello.");
+		await eventually("an answer", () => api.requests.length === 1);
+		await send(LONG);
+		await eventually("the summary request", () => api.requests.some(isSummary));
+		await send("Wait.");
+		const between = await eventually("the message's request", () => api.requests[3]);
+		assert.ok(all(between).includes("Hello.") && !all(between).includes(SUMMARY));
+		// The summary is done while the agent still answers.
+		summary.resolve();
+		await wait(500);
+		assert.equal((await tally()).compactions, 0);
+		answer.resolve();
+		await eventually("the compaction", async () => (await tally()).compactions === 1);
+		await send("Go on.");
+		const next = all(await eventually("the next request", () => api.requests[4]));
+		assert.ok(next.includes(SUMMARY) && next.includes("Wait."));
+		assert.equal((await tally()).failed, 0);
+	});
+
 	it("leaves out of the count what was compacted before the count was reset", async () => {
 		const open = await session();
 		await open.say("Hello.");

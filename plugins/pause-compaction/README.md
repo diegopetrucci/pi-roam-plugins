@@ -34,12 +34,13 @@ It works with Claude from Anthropic and through GitHub Copilot. Elsewhere Pi doe
 
 ## What the summary keeps
 
-- **What you wrote, word for word.** The plugin copies your messages and your answers to questions from the stored conversation, with the question before a short answer. So a permission can't get lost or grow. In a subagent it copies the main agent's messages too. The newest 60,000 characters fit in. Older messages are listed, for the agent to look up.
+- **What you wrote, word for word.** The plugin copies your messages and your answers to questions from the stored conversation, with the question before a short answer. So a permission can't get reworded or grow. A message that was taken out of the conversation stays out. Of a replaced one it gives the new text, which doesn't count as your permission. The newest 60,000 characters fit in. Older messages are listed, for the agent to look up.
+- **In a subagent, what the main agent wrote,** in a section of its own. It says that these are an agent's words and no permission from you.
 - **The rest in the model's words:** the goal, decisions, open questions, running work with its names and links, and the next steps.
 
 ## Is it worth it?
 
-**Settings → Things → Pause compaction** counts the compactions, how many of those conversations went on, what they saved, and how often their agents had to search older messages. Look at it after two weeks or so. Many searches, or few conversations that went on, speak for a larger size or for turning it off.
+**Settings → Things → Pause compaction** counts the compactions, how many of those conversations went on, what they saved, which tries gave no summary, and how often their agents had to search older messages. Look at it after two weeks or so. Many searches, or few conversations that went on, speak for a larger size or for turning it off.
 
 The amounts are estimates at list prices. With a subscription you don't pay them, but large requests use up its limits faster.
 
@@ -47,6 +48,7 @@ The amounts are estimates at list prices. With a subscription you don't pay them
 
 - **Why 200,000 tokens, when [`context-cap`](https://github.com/diegopetrucci/pi-roam-plugins/tree/main/plugins/context-cap) waits for 400,000?** In a pause a summary is cheap and nobody waits for it. The cap acts in the middle of work, where it is dear. The two work together.
 - While the cache is warm, compactions that you or Pi start take their summary from it too. At other times Pi makes its own summary, without your exact words. The next one in a pause has them again.
-- When the summary fails, nothing is compacted.
+- When the summary fails, nothing is compacted. What the try cost is counted.
+- A message that you send while the summary is being written is answered as usual. The summary then replaces the older part once that answer is done.
 - A restart of Pi or of the session's process ends the countdown. The next answer starts a new one.
 - With Armin Ronacher's original installed too, this plugin does nothing.
