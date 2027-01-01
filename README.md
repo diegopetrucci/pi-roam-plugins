@@ -19,6 +19,7 @@ A collection of [Pi Roam](https://pi.dev) plugins I made. (Also see: [pi-extensi
 ### Context
 
 - [`context-cap`](./plugins/context-cap): Compacts conversations at about 400,000 tokens on models with a larger context window.
+- [`pause-compaction`](./plugins/pause-compaction): Compacts a long conversation when it pauses, shortly before its prompt cache expires. A fork of [pi-compaction](https://github.com/mitsuhiko/pi-compaction) by Armin Ronacher.
 
 ### Project knowledge
 

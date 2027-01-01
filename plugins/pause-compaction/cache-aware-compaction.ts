@@ -209,7 +209,7 @@ export class CacheAwareCompaction {
 		const from = this.#host.tokens();
 		const expiry = expiryOf(track);
 		const worth = from !== undefined && promptTokens >= from && evaluateCompaction(sent.model, promptTokens).worth;
-		if (!worth || expiry === undefined) {
+		if (!worth || expiry === undefined || !tailSupported(sent.model.api)) {
 			this.#forgetAtExpiry(track);
 			return;
 		}
@@ -229,7 +229,7 @@ export class CacheAwareCompaction {
 		let compacting = false;
 		try {
 			if (!this.#current(track) || sent === undefined || !this.#warm(track)) return;
-			if (this.#host.harness() !== harness || !tailSupported(sent.model.api)) return;
+			if (this.#host.harness() !== harness) return;
 			const from = this.#host.tokens();
 			if (from === undefined || (track.promptTokens ?? 0) < from) return;
 			if (!(await this.#host.atRest(harness, conversationId, BACKGROUND_CONTEXT))) return;

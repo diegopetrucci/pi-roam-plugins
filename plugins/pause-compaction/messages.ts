@@ -27,11 +27,11 @@ export const messages = pausePlugin.messages({
 		tallySearches: (n: number) =>
 			`Their agents searched older messages ${n === 1 ? "once" : `${count(n)} times`}. Many searches suggest that the summaries leave things out.`,
 		tallyPrices: "Estimated from the prices in Pi's model list. With a subscription you don't pay these amounts.",
-		reset: "Count anew",
+		reset: "Reset the count",
 		compacted: (tokens: number) =>
-			`Compacted during a pause, shortly before the prompt cache expired: a summary replaces the older part of about ${count(tokens)} tokens.`,
+			`Compacted in a pause, shortly before the prompt cache expired: a summary replaces the older part of about ${count(tokens)} tokens.`,
 		compactedSaves: (spent: number, saves: number) =>
-			`It cost about ${dollars(spent)}. Your next message should cost about ${dollars(saves)} less.`,
-		compactedKept: "The original messages stay here and the agent can search them. This can't be undone.",
+			`It cost about ${dollars(spent)}. Without it, the next message after the cache expires would cost about ${dollars(saves)} more.`,
+		compactedKept: "This can't be undone, but the original messages stay here, and the agent can search them.",
 	},
 });

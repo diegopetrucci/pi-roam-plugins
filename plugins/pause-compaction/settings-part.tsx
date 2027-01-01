@@ -1,5 +1,5 @@
 // The settings' part on their Settings face: the switch, the size, and what compacting in pauses came to so far.
-import { Button, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, Stack } from "@earendil-works/elanor-react";
 import type { ThingId } from "@earendil-works/pi-roam/v1";
 import {
 	CheckRow,
@@ -93,22 +93,27 @@ function TallyLines({
 }) {
 	const { t } = useMessages(messages);
 	const { compactions, tokens, wentOn, saved, spent, searches, since } = tally;
-	if (compactions === 0) return <Text>{t("noTally")}</Text>;
+	if (compactions === 0) return <RowNote>{t("noTally")}</RowNote>;
 	const day = new Date(since).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 	return (
-		<Stack align="start" gap="xSmall">
-			<Text>
+		<>
+			<RowNote>
 				{t("tally", compactions, day, tokens)} {t("tallyWentOn", wentOn, compactions)}
-			</Text>
-			{spent > 0 && <Text>{t("tallyMoney", saved, spent)}</Text>}
-			<Text>{t("tallySearches", searches)}</Text>
-			{spent > 0 && <RowNote>{t("tallyPrices")}</RowNote>}
-			{onReset && (
-				<Button hierarchy="secondary" onClick={onReset} pending={pending}>
-					{t("reset")}
-				</Button>
+			</RowNote>
+			{spent > 0 && (
+				<RowNote>
+					{t("tallyMoney", saved, spent)} {t("tallyPrices")}
+				</RowNote>
 			)}
-		</Stack>
+			<RowNote>{t("tallySearches", searches)}</RowNote>
+			{onReset && (
+				<Stack align="start">
+					<Button hierarchy="secondary" onClick={onReset} pending={pending}>
+						{t("reset")}
+					</Button>
+				</Stack>
+			)}
+		</>
 	);
 }
 
