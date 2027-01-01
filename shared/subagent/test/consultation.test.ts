@@ -335,6 +335,7 @@ it("starts no second one on the same question, no more than six, and none by an 
 	});
 	await s.h.ask("Nested", context);
 	assert.match(await s.seen("oracle", /refused/), /An adviser can't start another one/);
+	await s.archived("Oracle: nested");
 	await s.h.ask("Twice", context);
 	assert.match(await s.seen("main", /refused/), /"Oracle: a" is already at work on exactly this/);
 	await s.h.ask("Many", context);
