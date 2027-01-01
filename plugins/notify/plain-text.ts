@@ -1,7 +1,7 @@
 // Text for a notification: what anyone wrote, made safe and short, and an answer's Markdown made plain. It turns answers
 // into the same words as the pi extension `notify` (github.com/diegopetrucci/pi-extensions), so a change here belongs
-// there too: extensions/notify/notification-text.ts, last matched at its commit c61b5d0 (#396). The text may be made to
-// do harm or to take long: every pattern here takes about as long as its text is.
+// there too: extensions/notify/notification-text.ts, last matched at its commit 9f5fc38 (#420), with #422. The text may be
+// made to do harm or to take long: every pattern here takes about as long as its text is.
 
 // A terminal's OSC and other string sequences with their content, then CSI sequences, then two-character ones.
 const TERMINAL_SEQUENCE =
@@ -46,8 +46,9 @@ function truncate(text: string, max: number): string {
 /** `text` on one line of at most `max` UTF-16 units, cut after a word, without anything a notification can't show. */
 export const oneLine = (text: string, max: number): string => truncate(spaced(stripControls(text)), max);
 
+/** An HTML tag; the group holds the name of one that starts a new line or block. */
 const TAG =
-	/<\/?(?:a|b|br|code|details|div|em|hr|i|img|kbd|li|ol|p|pre|span|strong|sub|summary|sup|u|ul)(?:\s[^<>]*)?\/?>/gi;
+	/<\/?(?:(br|details|div|hr|li|ol|p|pre|summary|ul)|a|b|code|em|i|img|kbd|span|strong|sub|sup|u)(?:\s[^<>]*)?\/?>/gi;
 
 /**
  * `line` without its HTML comments, also one that started on an earlier line or goes on after this one. Outside a
@@ -107,12 +108,18 @@ function inlineLinks(text: string, mode: "unwrap" | "label"): string {
 	}
 
 	const opening = /!?\[([^[\]\n]*)\]\( *(?:\n *)?/g;
+	const angleAddress = /<(?:\\[^\n]|[^<>\\\n])*>/y;
 	const ending =
 		/(?:(?: +| *\n *)(?:"(?:\\[^\n]|[^"\\\n])*"|'(?:\\[^\n]|[^'\\\n])*'|\((?:\\[^\n]|[^()\\\n])*\)))? *(?:\n *)?\)/y;
 
 	/** Where the link ends whose address starts at `start`; undefined for no link. */
 	function linkEnd(start: number): number | undefined {
 		if (mode === "unwrap" && (text[start] === ")" || text[start] === "\n")) return undefined;
+		angleAddress.lastIndex = start;
+		if (angleAddress.test(text)) {
+			ending.lastIndex = angleAddress.lastIndex;
+			if (ending.test(text)) return ending.lastIndex;
+		}
 		for (let i = start; i < text.length; i++) {
 			const close = pairs.get(i);
 			if (close !== undefined) i = close;
@@ -128,23 +135,36 @@ function inlineLinks(text: string, mode: "unwrap" | "label"): string {
 		return mode === "label" ? text.length : undefined;
 	}
 
+	const outerAddress = /\]\( *(?:\n *)?/y;
 	let result = "";
 	let position = 0;
 	while (true) {
 		const found = opening.exec(text);
 		if (found === null) return result + text.slice(position);
-		const end = linkEnd(opening.lastIndex);
+		let start = found.index;
+		let end = linkEnd(opening.lastIndex);
 		if (end === undefined) continue;
-		const link = text.slice(found.index, end);
+		// An image that is a link's whole text goes with that link.
+		if (found[0].startsWith("!") && text[start - 1] === "[") {
+			outerAddress.lastIndex = end;
+			const outerEnd = outerAddress.test(text) ? linkEnd(outerAddress.lastIndex) : undefined;
+			if (outerEnd !== undefined) {
+				start--;
+				end = outerEnd;
+			}
+		}
+		const link = text.slice(start, end);
 		if (mode === "unwrap" && /\n *(?:~~~|```)/.test(link)) continue;
-		result += text.slice(position, found.index) + (mode === "unwrap" ? link.replaceAll("\n", " ") : found[1]!);
+		result += text.slice(position, start) + (mode === "unwrap" ? link.replaceAll("\n", " ") : found[1]!);
 		position = opening.lastIndex = end;
 	}
 }
 
 /** `markdown`, of one line, without its marks: a link keeps its text, code everything in it. */
 function plainInline(markdown: string): string {
-	// Control characters are gone by now: NUL marks what the later patterns must leave alone.
+	// Control characters are gone by now: NUL marks what the later patterns must leave alone, and another one a break or a
+	// block's tag, which alone counts as a space beside the marks for bold and the like.
+	const blockSpace = "\x01";
 	const kept: string[] = [];
 	const keep = (text: string) => `\0${kept.push(text) - 1}\0`;
 	const literal = markdown
@@ -153,9 +173,10 @@ function plainInline(markdown: string): string {
 			(_all, character: string | undefined, _ticks, code: string) => keep(character ?? code.trim()),
 		)
 		.replace(/<((?:https?:\/\/|mailto:)[^\s<>]+)>/g, (_all, address: string) => keep(address))
-		.replace(TAG, " ")
+		.replace(TAG, (_all, block: string | undefined) => (block === undefined ? keep(" ") : blockSpace))
 		.replace(/\[\^[^[\]]*\]/g, "");
 	return inlineLinks(literal, "label")
+		.replaceAll(blockSpace, " ")
 		.replace(/!?\[([^[\]]*)\]\[[^[\]]*\]/g, "$1")
 		.replace(/~~(?=\S)(.+?)(?<=\S)~~/g, "$1")
 		.replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, "$1")
@@ -215,13 +236,17 @@ export function plainExcerpt(markdown: string, max: number): string {
 		let isHeading = false;
 		if (fence === undefined && !inComment) {
 			const indent = raw.length - raw.trimStart().length;
+			const previousIndent = listIndents.at(-1) ?? 0;
 			while (indent < (listIndents.at(-1) ?? 0)) listIndents.pop();
 			const codeIndent = (listIndents.at(-1) ?? 0) + 4;
 			if (codeCanStart && indent >= codeIndent) {
 				if (code.length <= max) code += ` ${raw.trim()}`;
 				continue;
 			}
-			if (RULE.test(line)) {
+			// A line of `=` or `-` right under a paragraph makes that a heading.
+			const underlines =
+				!codeCanStart && indent >= previousIndent && indent < codeIndent && /^(?:=+|-+)$/.test(line);
+			if (RULE.test(line) || underlines) {
 				codeCanStart = true;
 				continue;
 			}
