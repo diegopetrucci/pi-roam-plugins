@@ -12,7 +12,7 @@ A new plugin, `context-cap`: on models with a very large context window, Pi now 
 
 - **Where:** in every session and its subagents, also those you already have, on models with a context window clearly larger than 400,000 tokens. Other models aren't affected.
 - **When:** it starts in the background at about 384,000 tokens. Pi waits for it only before a request of more than 400,000.
-- **A conversation that is longer now** is compacted once, before its next answer. Its text goes to the session's model for the summary, so for a very long one that takes a while and costs about as much as an answer without the prompt cache.
+- **A conversation that is already longer than that** is compacted once, before its next answer. Its text goes to the session's model for the summary, so for a very long one that takes a while and costs about as much as an answer without the prompt cache.
 - **A compaction can't be undone**, also not by turning the cap off. The original messages stay in the session: you can still read them, and its agent can search them.
 - **To change the limit or turn it off:** **Settings → Things → Context cap**. To give one workspace or session its own, press **Override here** in its settings. Agents can't change it. Don't want it at all? Turn the plugin off on the Plugins page.
 - **The size under the message box still shows the model's whole window**, such as "312K/1M". The model keeps that window, so answers near the limit aren't cut short.
