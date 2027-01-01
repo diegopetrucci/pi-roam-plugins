@@ -228,7 +228,7 @@ it("answers at once and reports later, while the asking agent goes on", async (t
 			await thinking.opened;
 			return "Yes, it is needed.";
 		}
-		return last.includes("Go") ? script(`return await ${ASK}({ task: "Is the lock needed?" })`) : "Fine.";
+		return last.endsWith("\nGo") ? script(`return await ${ASK}({ task: "Is the lock needed?" })`) : "Fine.";
 	});
 	assert.equal((await s.h.ask("Go", context)).status, "done", "the turn ends while the oracle thinks");
 	assert.match(await s.seen("main", /"started"/), /"name":"Oracle: Is the lock needed\?","model":"Faux\/faux-/);
@@ -253,7 +253,9 @@ it("answers at once and reports later, while the asking agent goes on", async (t
 it("gives the answer in the call that waits, and no report", async (t) => {
 	const s = await session(t, ({ who, last }) => {
 		if (who === "oracle") return "Yes.";
-		return last.includes("Go") ? script(`return await ${ASK}({ task: "Is the lock needed?", wait: true })`) : "Fine.";
+		return last.endsWith("\nGo")
+			? script(`return await ${ASK}({ task: "Is the lock needed?", wait: true })`)
+			: "Fine.";
 	});
 	await s.h.ask("Go", context);
 	assert.match(await s.seen("main", /"answer"/), /\{"answer":"Yes\.","model":"Faux\/faux-/);
@@ -271,7 +273,7 @@ it("reports to the thread that asked, and passes on what the thread then answers
 		if (who === "Locks" && last.includes("THREAD"))
 			return script(`return await ${ASK}({ task: "Is the lock needed?" })`);
 		if (who === "Locks") return last.includes("report on") ? "I keep the lock." : "I wait for the oracle.";
-		return last.includes("Go") ? script(spawnThread("Locks", "Look at them.")) : "Fine.";
+		return last.endsWith("\nGo") ? script(spawnThread("Locks", "Look at them.")) : "Fine.";
 	});
 	await s.h.ask("Go", context);
 	await s.seen("main", /I wait for the oracle/);
@@ -295,7 +297,7 @@ for (const how of ["stopped", "archived"] as const)
 				return script(
 					`await ${ASK}({ task: "Is the lock needed?" }); await ${ASK}({ task: "And this?", wait: true });`,
 				);
-			if (last.includes("Go")) return script(spawnThread("Locks", "Look at them."));
+			if (last.endsWith("\nGo")) return script(spawnThread("Locks", "Look at them."));
 			return last.includes("Put it away")
 				? script('await tools.pi__subagents__tools__stop({ name: "Locks", archive: true })')
 				: "Fine.";
@@ -326,7 +328,7 @@ it("tries the next model when the account can't use one, and reports any other f
 						errorMessage: last.includes("Broken") ? "invalid request" : "404 model not found",
 					})
 				: "Yes.";
-		if (last.includes("Go")) return script(`return await ${ASK}({ task: "Is the lock needed?" })`);
+		if (last.endsWith("\nGo")) return script(`return await ${ASK}({ task: "Is the lock needed?" })`);
 		return last.includes("Try") ? script(`return await ${ASK}({ task: "Broken", title: "Is it broken?" })`) : "Fine.";
 	});
 	await s.h.ask("Go", context);
@@ -341,7 +343,7 @@ it("tries the next model when the account can't use one, and reports any other f
 it("reports a person's stop, and is silent when the main agent stopped it itself", async (t) => {
 	const s = await session(t, async ({ who, last }) => {
 		if (who === "oracle") return new Promise<never>(() => {});
-		if (last.includes("Go")) return script(`return await ${ASK}({ task: "Is the lock needed?" })`);
+		if (last.endsWith("\nGo")) return script(`return await ${ASK}({ task: "Is the lock needed?" })`);
 		if (last.includes("Again")) return script(`return await ${ASK}({ task: "And now?" })`);
 		if (last.includes("Stop it"))
 			return script('await tools.pi__subagents__tools__stop({ name: "Oracle: And now?" })');
@@ -362,7 +364,9 @@ it("reports a person's stop, and is silent when the main agent stopped it itself
 it("goes on after a restart of Pi, and reports to a call that no longer waits", async (t) => {
 	const s = await session(t, async ({ who, last }, before) => {
 		if (who === "oracle") return before ? new Promise<never>(() => {}) : "Yes.";
-		return last.includes("Go") ? script(`return await ${ASK}({ task: "Is the lock needed?", wait: true })`) : "Fine.";
+		return last.endsWith("\nGo")
+			? script(`return await ${ASK}({ task: "Is the lock needed?", wait: true })`)
+			: "Fine.";
 	});
 	void s.h.ask("Go", context).catch(() => {});
 	await s.seen("oracle", /lock/);
@@ -402,7 +406,7 @@ it("stops a chain of reports that each start another adviser", async (t) => {
 	let round = 0;
 	const s = await session(t, ({ who, last }) => {
 		if (who === "oracle") return "Ask again.";
-		if (last.includes("Go") || last.includes("report on"))
+		if (last.endsWith("\nGo") || last.includes("report on"))
 			return script(`return await ${ASK}({ task: "Round ${++round}" }).catch((e) => "refused " + e)`);
 		return "Fine.";
 	});
@@ -417,7 +421,7 @@ it("lets one developer at a time change the files of a folder, whatever name it 
 	mkdirSync(join(other, "repo", "sub"), { recursive: true });
 	const s = await session(t, async ({ who, last }) => {
 		if (who === "developer") return new Promise<never>(() => {});
-		if (!last.includes("Go")) return "Fine.";
+		if (!last.endsWith("\nGo")) return "Fine.";
 		const folders = [
 			undefined,
 			join(s.folder, "sub"),
@@ -460,7 +464,7 @@ it("stops an adviser when its time is over, and says so", async (t) => {
 		t,
 		({ who, last }) => {
 			if (who === "oracle") return new Promise<never>(() => {});
-			return last.includes("Go") ? script(`return await ${ASK}({ task: "Is the lock needed?" })`) : "Fine.";
+			return last.endsWith("\nGo") ? script(`return await ${ASK}({ task: "Is the lock needed?" })`) : "Fine.";
 		},
 		[hasty],
 	);
@@ -500,7 +504,7 @@ it("gives the task and its time to the next model when the first is gone before 
 		t,
 		({ who, last }) => {
 			if (who === "oracle") return new Promise<never>(() => {});
-			return last.includes("Go") ? script(`return await ${ASK}({ task: "Is the lock needed?" })`) : "Fine.";
+			return last.endsWith("\nGo") ? script(`return await ${ASK}({ task: "Is the lock needed?" })`) : "Fine.";
 		},
 		[
 			patched(
@@ -527,7 +531,7 @@ it("reports it when the next model is refused, long after the call", async (t) =
 				await thinking.opened;
 				return fauxAssistantMessage([], { stopReason: "error", errorMessage: "404 model not found" });
 			}
-			return last.includes("Go") ? script(`return await ${ASK}({ task: "Is the lock needed?" })`) : "Fine.";
+			return last.endsWith("\nGo") ? script(`return await ${ASK}({ task: "Is the lock needed?" })`) : "Fine.";
 		},
 		[
 			patched(
@@ -559,7 +563,7 @@ it("holds a person's stop that comes before the task reached it", async (t) => {
 		t,
 		({ who, last }) => {
 			if (who === "oracle") return "Too late.";
-			return last.includes("Go") ? script(`return await ${ASK}({ task: "Is the lock needed?" })`) : "Fine.";
+			return last.endsWith("\nGo") ? script(`return await ${ASK}({ task: "Is the lock needed?" })`) : "Fine.";
 		},
 		[slow(t)],
 	);
@@ -575,7 +579,7 @@ it("is at work once the call answers, so that the asking agent can stop it at on
 		t,
 		({ who, last }) => {
 			if (who === "oracle") return new Promise<never>(() => {});
-			return last.includes("Go")
+			return last.endsWith("\nGo")
 				? script(
 						`const { name } = await ${ASK}({ task: "Is the lock needed?" }); return await tools.pi__subagents__tools__stop({ name })`,
 					)
