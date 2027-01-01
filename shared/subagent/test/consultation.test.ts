@@ -317,12 +317,11 @@ it("goes on after a restart of Pi, and reports to a call that no longer waits", 
 });
 
 it("starts no second one on the same question, no more than six, and none by an adviser", async (t) => {
-	const s = await session(t, async ({ who, last, all }) => {
+	const s = await session(t, async ({ who, last }) => {
 		if (who === "oracle") {
+			if (/refused/.test(last)) return "Done.";
 			if (!last.includes("nested")) return new Promise<never>(() => {});
-			return all.includes("codemode") && !/refused|Error/.test(last)
-				? script(`return await ${ASK}({ task: "x" }).catch((error) => "refused " + error)`)
-				: "Done.";
+			return script(`return await ${ASK}({ task: "x" }).catch((error) => "refused " + error)`);
 		}
 		if (last.includes("Nested")) return script(`return await ${ASK}({ task: "nested" })`);
 		if (last.includes("Twice"))
