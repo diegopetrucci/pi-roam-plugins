@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "gnosis",
+	"version": "0.1.0",
+	"title": "Gnosis",
+	"description": "Has agents look up and record a project's decisions with gnosis, the gn command.",
+	"requires": ["pi.harness"]
+}
