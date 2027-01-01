@@ -23,7 +23,7 @@ it("asks a model of another provider, which can read and use MCP but change noth
 	});
 	assert.match(probes.files!, /notes/, "it works in the folder it was given");
 	assert.equal(answer.answer, "Checked.");
-	assert.match(subagent.name, /^oracle-/);
+	assert.match(subagent.name, /^Oracle: /);
 	assert.equal(subagent.archived, true);
 	assert.deepEqual(subagent.model, { provider: providers.elsewhere, model: "faux-thinking", thinking: "xhigh" });
 	const refused = Object.keys(probes).filter((name) => probes[name]!.startsWith("REFUSED"));

@@ -548,12 +548,12 @@ export async function admitted(
 	asking: ConversationId,
 	wanted: Pick<Consultation, "task" | "writes" | "location" | "title">,
 ): Promise<number> {
-	if (await isAdviser(tx, asking)) throw new Error("An adviser can't start another one.");
 	let atWork = 0;
 	for (const kind of CONSULTATIONS)
 		for (const status of ["pending", "running", "sleeping", "waiting"] as const)
 			for (const each of (await tx.scanTasks({ kind, status }, 50)).items) {
-				if ((each.state.checkpoint as Phase | undefined)?.phase === "follow") continue;
+				const phase = (each.state.checkpoint as Phase | undefined)?.phase;
+				if (phase === "put-away" || phase === "follow") continue;
 				atWork++;
 				// Cast: the task's own input, as its definition stored it.
 				const other = each.input as unknown as Consultation;

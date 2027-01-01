@@ -1,12 +1,21 @@
 // How an adviser is started, reports and ends, on a session's worker with a model the test answers for. Oracle and
 // Developer stand for the four plugins, which share all of this.
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+	cpSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	symlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
-import { type Context, BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import type { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
@@ -51,6 +60,7 @@ async function session(
 ) {
 	const folder = realpathSync(mkdtempSync(join(tmpdir(), "consultation-")));
 	// The last opened is closed first, also when a step below fails: a server left open keeps the process alive for ever.
+	mkdirSync(join(folder, "sub"));
 	const open: (() => unknown)[] = [() => rmSync(folder, { recursive: true, force: true })];
 	t.after(async () => {
 		for (const close of open.toReversed()) await close();
@@ -69,7 +79,10 @@ async function session(
 	open.push(() => h.close(context));
 	let restarted = false;
 	const asked: Request[] = [];
-	const step = async (transcript: { readonly messages?: readonly Message[] }) => {
+	const step = async (
+		transcript: { readonly messages?: readonly Message[] },
+		options?: { readonly signal?: AbortSignal },
+	) => {
 		const messages = transcript.messages ?? [];
 		const all = JSON.stringify(transcript);
 		const first = text(messages.find(({ role }) => role === "user")?.content);
@@ -80,7 +93,13 @@ async function session(
 				: (/THREAD (\w+)/.exec(first)?.[1] ?? "main");
 		const request = { who, last: text(messages.at(-1)?.content), all };
 		asked.push(request);
-		const reply = await answer(request, !restarted);
+		// As a real model: a stop, and the end of the worker, end the request.
+		const stopped = new Promise<Reply>((resolve) => {
+			options?.signal?.addEventListener("abort", () =>
+				resolve(fauxAssistantMessage([], { stopReason: "aborted", errorMessage: "aborted" })),
+			);
+		});
+		const reply = await Promise.race([answer(request, !restarted), stopped]);
 		return typeof reply === "string" ? fauxAssistantMessage(reply) : reply;
 	};
 	h.respond(Array.from({ length: 200 }, () => step as never));
@@ -215,25 +234,28 @@ for (const how of ["stopped", "archived"] as const)
 		const thinking = gate();
 		const s = await session(t, async ({ who, last }) => {
 			if (who === "oracle") {
-				await thinking.opened;
+				if (!last.includes("And this?")) await thinking.opened;
+				else await new Promise(() => {});
 				return "Yes.";
 			}
 			if (who === "Locks" && last.includes("THREAD"))
-				return script(`await ${ASK}({ task: "Is the lock needed?" }); await new Promise(() => {});`);
+				return script(
+					`await ${ASK}({ task: "Is the lock needed?" }); await ${ASK}({ task: "And this?", wait: true });`,
+				);
 			if (last.includes("Go")) return script(spawnThread("Locks", "Look at them."));
 			return last.includes("Put it away")
 				? script('await tools.pi__subagents__tools__stop({ name: "Locks", archive: true })')
 				: "Fine.";
 		});
 		await s.h.ask("Go", context);
-		await s.seen("oracle", /./);
+		await s.seen("oracle", /And this/);
 		if (how === "stopped") await s.stop((await s.subagent("Locks")).key);
 		else {
 			await s.h.ask("Put it away", context);
 			await s.archived("Locks");
 		}
 		thinking.open();
-		const report = await s.seen("main", /report on/);
+		const report = await s.seen("main", /report on "Is the lock/);
 		assert.match(report, new RegExp(`"Locks" asked for it and was ${how} before it came.*\\n\\nYes\\.$`, "s"));
 		assert.equal(s.got("Locks", /report on/), false);
 	});
@@ -302,6 +324,7 @@ it("starts no second one on the same question, no more than six, and none by an 
 				? script(`return await ${ASK}({ task: "x" }).catch((error) => "refused " + error)`)
 				: "Done.";
 		}
+		if (last.includes("Nested")) return script(`return await ${ASK}({ task: "nested" })`);
 		if (last.includes("Twice"))
 			return script(`await ${ASK}({ task: "a" }); return await ${ASK}({ task: "a" }).catch((e) => "refused " + e)`);
 		if (last.includes("Many"))
@@ -310,6 +333,8 @@ it("starts no second one on the same question, no more than six, and none by an 
 			);
 		return "Fine.";
 	});
+	await s.h.ask("Nested", context);
+	assert.match(await s.seen("oracle", /refused/), /An adviser can't start another one/);
 	await s.h.ask("Twice", context);
 	assert.match(await s.seen("main", /refused/), /"Oracle: a" is already at work on exactly this/);
 	await s.h.ask("Many", context);
@@ -331,13 +356,15 @@ it("stops a chain of reports that each start another adviser", async (t) => {
 });
 
 it("lets one developer at a time change the files of a folder", async (t) => {
+	const elsewhere = realpathSync(mkdtempSync(join(tmpdir(), "consultation-")));
+	t.after(() => rmSync(elsewhere, { recursive: true, force: true }));
 	const implement = (folder?: string) =>
 		`await tools.developer__tools__implement({ task: "Do it ${folder ?? "here"}"${folder === undefined ? "" : `, folder: "${folder}"`} })`;
 	const s = await session(t, async ({ who, last }) => {
 		if (who === "developer") return new Promise<never>(() => {});
 		if (!last.includes("Go")) return "Fine.";
 		return script(
-			`const all = []; for (const go of [async () => ${implement()}, async () => ${implement(`${s.folder}/sub`)}, async () => ${implement("/elsewhere")}]) ` +
+			`const all = []; for (const go of [async () => ${implement()}, async () => ${implement(`${s.folder}/sub`)}, async () => ${implement(elsewhere)}]) ` +
 				'all.push(await go().then(() => "ok", (e) => "refused " + e)); return all',
 		);
 	});

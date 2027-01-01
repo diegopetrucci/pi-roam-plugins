@@ -50,6 +50,7 @@ import {
 	type ConsultationTasks,
 	consultationName,
 	consultationTasks,
+	isAdviser,
 	known,
 	type Sources,
 } from "./consultation.ts";
@@ -195,6 +196,9 @@ function startTool(
 		execute: async ({ task, title, folder, model, wait }, api, context) => {
 			if (!api.registry.tools().some(({ tool }) => tool.name === SPAWN))
 				throw new Error(`Subagents are switched off here, and the ${role.title} is one.`);
+			await api.commit(async (tx) => {
+				if (await isAdviser(tx, api.conversationId)) throw new Error("An adviser can't start another one.");
+			}, context);
 			const settings = await known(sources, context);
 			const open = sources.harness.value!;
 			const asking = conversationKey(api.conversationId);
