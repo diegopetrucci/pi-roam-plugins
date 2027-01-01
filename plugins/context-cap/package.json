@@ -1,7 +1,7 @@
 {
 	"name": "pi-roam-context-cap",
 	"version": "0.1.0",
-	"description": "A Pi Roam plugin that compacts conversations on models with a very large context window as if it were 350,000 tokens.",
+	"description": "A Pi Roam plugin that compacts conversations at about 400,000 tokens on models with a larger context window.",
 	"keywords": [
 		"pi-roam-plugin",
 		"pi-roam",

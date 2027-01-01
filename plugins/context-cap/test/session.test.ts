@@ -101,12 +101,12 @@ async function change(fields: CapChange) {
 		const held = await ctx.get(CapKind.contract, { workspace, thing: idOf(CapKind, { kind: CapKind.name, thing })! });
 		await held.change!(fields, ctx);
 	});
-	await applies(fields.enabled === false ? undefined : (fields.limit ?? 350_000));
+	await applies(fields.enabled === false ? undefined : (fields.limit ?? 400_000));
 }
 
 /** Waits until the session's threshold for the huge model is that of `limit` (none: its own). */
 async function applies(limit: number | undefined) {
-	const wanted = limit === undefined ? undefined : WINDOWS.huge - limit + 16_384;
+	const wanted = limit === undefined ? undefined : WINDOWS.huge - limit;
 	await until(
 		await h.host.registry(HarnessSettings, context),
 		({ compaction }) =>
@@ -138,7 +138,7 @@ it("compacts a conversation far above the limit once, and leaves it alone with t
 	assert.deepEqual(more, [], "one compaction, one answer");
 	assert.ok(summary!.summary && summary!.tokens > 500_000, JSON.stringify(summary));
 	assert.equal(summary!.window, WINDOWS.huge, "the window is the model's own");
-	assert.ok(!answer!.summary && answer!.tokens < 350_000, JSON.stringify(answer));
+	assert.ok(!answer!.summary && answer!.tokens < 400_000, JSON.stringify(answer));
 	assert.deepEqual(summaries(await ask("hello again")), [], "no second one");
 
 	await change({ enabled: false });
@@ -174,8 +174,8 @@ it("applies from a worker's first request, and nearest first", async () => {
 it("applies to subagents", async () => {
 	const requests = await ask(
 		"run const { spawn, send } = { spawn: tools.pi__subagents__tools__spawn, send: tools.pi__subagents__tools__send }; " +
-			'await spawn({ name: "helper", task: "say 200000", wait: true }); ' +
-			'for (const message of ["say 200000", "hello", "hello"]) await send({ to: "helper", message, wait: true });',
+			'await spawn({ name: "helper", task: "say 210000", wait: true }); ' +
+			'for (const message of ["say 210000", "hello", "hello"]) await send({ to: "helper", message, wait: true });',
 	);
 	assert.equal(requests.length, 7, JSON.stringify([requests, h.errors]));
 	assert.deepEqual(

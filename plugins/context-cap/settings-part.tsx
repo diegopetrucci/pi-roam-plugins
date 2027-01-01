@@ -90,7 +90,6 @@ function Rows({
 					onChange={change === undefined ? undefined : (enabled) => change({ enabled })}
 				/>
 				<LimitRow
-					description={t("limitLine")}
 					format={(tokens) => t("tokens", tokens)}
 					label={t("limit")}
 					onPick={change === undefined ? undefined : (limit) => change({ limit })}
@@ -99,6 +98,7 @@ function Rows({
 					value={cap.limit}
 				/>
 			</RowList>
+			<RowNote>{t("limitLine")}</RowNote>
 		</>
 	);
 }

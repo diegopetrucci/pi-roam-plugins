@@ -3,6 +3,6 @@
 	"name": "context-cap",
 	"version": "0.1.0",
 	"title": "Context cap",
-	"description": "Compacts conversations on models with a very large context window as if it were 350,000 tokens.",
+	"description": "Compacts conversations at about 400,000 tokens on models with a larger context window.",
 	"requires": ["pi.harness", "pi.providers"]
 }

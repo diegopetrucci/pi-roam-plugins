@@ -9,14 +9,14 @@ export const LIMITS = [200_000, 250_000, 300_000, 350_000, 400_000, 500_000, 750
 
 const FIELDS = {
 	enabled: bool(),
-	/** In tokens. Not lower: an agent's prompt and what a compaction keeps must fit well below it. */
+	/** How many tokens a conversation may hold. Not lower: an agent's prompt and what a compaction keeps must fit well below it. */
 	limit: int({ min: LIMITS[0], max: 10_000_000 }),
 };
 
 export const Cap = obj(FIELDS);
 export type Cap = Static<typeof Cap>;
 
-export const FIRST_CAP: Cap = { enabled: true, limit: 350_000 };
+export const FIRST_CAP: Cap = { enabled: true, limit: 400_000 };
 
 /** The settings to change; the others stay. */
 export const CapChange = obj({ enabled: opt(FIELDS.enabled), limit: opt(FIELDS.limit) });

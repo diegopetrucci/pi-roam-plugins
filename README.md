@@ -18,7 +18,7 @@ A collection of [Pi Roam](https://pi.dev) plugins I made. (Also see: [pi-extensi
 
 ### Context
 
-- [`context-cap`](./plugins/context-cap): Compacts conversations on models with a very large context window as if it were 350,000 tokens.
+- [`context-cap`](./plugins/context-cap): Compacts conversations at about 400,000 tokens on models with a larger context window.
 
 ### Writing
 

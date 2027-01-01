@@ -36,12 +36,12 @@ const pick = async (limit: string) => {
 	await page.user.click(await page.screen.findByRole("option", { name: limit }));
 };
 
-it("is on at 350,000 tokens, and saves a change at once", async () => {
+it("is on at 400,000 tokens, and saves a change at once", async () => {
 	page.render(<Page {...cap} />);
 	const box = await page.screen.findByRole("combobox", { name: /^Limit/ });
-	assert.match(box.textContent ?? "", /350,000 tokens/);
-	await pick("500,000 tokens");
-	await waitFor(() => assert.match(box.textContent ?? "", /500,000 tokens/));
+	assert.match(box.textContent ?? "", /400,000/);
+	await pick("500,000");
+	await waitFor(() => assert.match(box.textContent ?? "", /500,000/));
 	await page.user.click(page.screen.getByRole("switch", { name: /^Cap large models/, checked: true }));
 	await page.screen.findByRole("switch", { name: /^Cap large models/, checked: false });
 	assert.deepEqual(
@@ -63,6 +63,6 @@ it("starts a place's own cap from the one it replaces", async () => {
 			workspace={cap.workspace}
 		/>,
 	);
-	await pick("200,000 tokens");
+	await pick("200,000");
 	await waitFor(() => assert.deepEqual(states.at(-1), { kind: "ready", input: { enabled: true, limit: 200_000 } }));
 });
