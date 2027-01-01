@@ -2,16 +2,22 @@
 // expires, when its model's prices say that pays off (`economics.ts`), and every compaction while the cache is warm
 // takes its summary from the cache (`tail-summary.ts`).
 //
+// This is a fork of https://github.com/mitsuhiko/pi-compaction by Armin Ronacher, at commit cc1227e. What differs: the
+// size from which a conversation is compacted is a setting, subagents get a countdown too, a conversation must be at rest
+// (`at-rest.ts`), a model without a known cache lifetime gets nothing, people's words are kept exactly
+// (`kept-words.ts`), and what a compaction came to is shown and counted (`results.ts`).
+//
 // Each request of a conversation's generation is remembered (Durable's `beforeRequest` for the messages it is built
 // from, `beforeProviderRequest` for the body as sent, `afterResponse` for its size), replacing the one before. When a
-// top-level conversation's run ends (`onRunEnd`), the countdown starts: it fires shortly before the cache entry is
-// estimated to expire (`cache-expiry.ts`) and compacts the conversation, if it is still idle then and still on the
-// same model. The conversation's next request ends the countdown, as does any compaction of it. A subagent's
-// conversation gets no countdown: nobody continues it once its run ended. An armed countdown keeps the worker alive.
+// conversation's run ends (`onRunEnd`), the countdown starts: it fires shortly before the cache entry is estimated to
+// expire (`cache-expiry.ts`) and compacts the conversation, if it is at rest then and still on the same model. The
+// conversation's next request ends the countdown, as does any compaction of it. An armed countdown keeps the worker
+// alive.
 //
 // Every compaction of a conversation (this plugin's, a person's `/compact`, Durable's threshold) asks `beforeCompact`:
 // while the last request's cache entry is estimated warm, the summary is asked at the tail of that request; when that
-// can't be done or fails, Durable's own summarizer runs. A context overflow gets none: its last request was too large.
+// can't be done or fails, Durable's own summarizer runs; in a pause nothing is compacted then, as that one reads the
+// whole conversation uncached. A context overflow gets none: its last request was too large.
 // Nothing is durable: a reload or the worker's stop ends every countdown, and the next answer starts one again.
 
 import { isDeepStrictEqual } from "node:util";
@@ -21,12 +27,13 @@ import {
 	type AssistantMessage,
 	CompactionTask,
 	type ConversationId,
+	type Cursor,
+	type EntryId,
 	type Extension,
 	GenerationTask,
 	type Harness,
 	type HookApi,
 	hook,
-	LiveDoc,
 	type Message,
 	type Model,
 	recordUsage,
@@ -34,6 +41,7 @@ import {
 import { topLevel } from "@earendil-works/pi-roam/v1/worker/harness";
 import { cacheExpiry, type Retention } from "./cache-expiry.ts";
 import { evaluateCompaction } from "./economics.ts";
+import { KeptWords } from "./kept-words.ts";
 import { appendToBody, retentionOf, summaryOf, summaryRequest, tailSupported } from "./tail-summary.ts";
 
 /** What the compaction reads and does outside itself; the worker facet binds it to the session's harness. */
@@ -42,6 +50,26 @@ export type CompactionHost = {
 	harness(): Harness | undefined;
 	/** Counts the armed countdowns: a count keeps the worker alive. */
 	busy(delta: number): void;
+	/** From how many tokens a conversation is compacted in a pause; `undefined`: nothing is done here. */
+	tokens(): number | undefined;
+	/** Whether the cache warming of model provider `provider` is on. */
+	warming(provider: string): boolean;
+	/** Whether nothing in `conversationId` runs, waits or is asked (`at-rest.ts`). */
+	atRest(harness: Harness, conversationId: ConversationId, context: Context): Promise<boolean>;
+	/** Told of each compaction in a pause. */
+	compacted(result: PauseResult): Promise<void>;
+	/** Told of each answer of a conversation. */
+	answered(harness: Harness, conversationId: ConversationId, model: Model<Api>, message: AssistantMessage): void;
+};
+
+/** A compaction in a pause: the conversation's size before, what the summary cost and when the cache would have expired. */
+export type PauseResult = {
+	readonly harness: Harness;
+	readonly conversationId: ConversationId;
+	readonly model: Model<Api>;
+	readonly promptTokens: number;
+	readonly spent: number;
+	readonly expiresAt: number;
 };
 
 /** A conversation's last request: what it was built from, what was sent, and how large it was. */
@@ -59,6 +87,10 @@ type Track = {
 	timer?: ReturnType<typeof setTimeout>;
 	/** Whether `timer` is a countdown: counted as busy. */
 	armed: boolean;
+	/** Whether the cache warming refreshes its entry: it does for a top-level conversation, where it is on. */
+	warmed: boolean;
+	/** Set once its countdown compacts it. */
+	pause?: { spent?: number };
 };
 
 /** A request as sent: its model, its body in the API's format, its cache retention and when it was sent. */
@@ -131,7 +163,7 @@ export class CacheAwareCompaction {
 		if (before !== undefined) this.#drop(before);
 		const harness = this.#host.harness();
 		if (this.#closed || harness === undefined) return;
-		this.#tracks.set(conversationId, { conversationId, harness, messages, armed: false });
+		this.#tracks.set(conversationId, { conversationId, harness, messages, armed: false, warmed: false });
 	}
 
 	/** The body of `conversationId`'s request, as sent with `model`; a retry's replaces the attempt's before. */
@@ -151,10 +183,11 @@ export class CacheAwareCompaction {
 		}
 		const { input, cacheRead, cacheWrite, output } = message.usage;
 		track.promptTokens = input + cacheRead + cacheWrite + output;
+		if (track.sent !== undefined) this.#host.answered(track.harness, conversationId, track.sent.model, message);
 	}
 
 	/**
-	 * `track`'s conversation's run ended: a top-level conversation whose compaction pays off gets its countdown; any
+	 * `track`'s conversation's run ended: a conversation large enough, whose compaction pays off, gets its countdown; any
 	 * other track is kept until its cache entry expires (a compaction by hand meanwhile still takes the cache's summary).
 	 */
 	async #settle(track: Track): Promise<void> {
@@ -163,12 +196,8 @@ export class CacheAwareCompaction {
 			this.#drop(track);
 			return;
 		}
-		let top: boolean;
 		try {
-			top = await topLevel(
-				{ commit: track.harness.commit.bind(track.harness), conversationId: track.conversationId },
-				BACKGROUND_CONTEXT,
-			);
+			track.warmed = (await this.#top(track, BACKGROUND_CONTEXT)) && this.#host.warming(sent.model.provider);
 		} catch (error) {
 			// A harness closing refuses its reads: that ends the track, no failure.
 			if (this.#host.harness() === track.harness)
@@ -177,38 +206,58 @@ export class CacheAwareCompaction {
 			return;
 		}
 		if (!this.#current(track)) return;
-		if (!top || !evaluateCompaction(sent.model, promptTokens).worth) {
+		const from = this.#host.tokens();
+		const expiry = expiryOf(track);
+		const worth = from !== undefined && promptTokens >= from && evaluateCompaction(sent.model, promptTokens).worth;
+		if (!worth || expiry === undefined) {
 			this.#forgetAtExpiry(track);
 			return;
 		}
 		track.armed = true;
 		this.#host.busy(1);
-		const due = expiryOf(track) - COUNTDOWN_LEAD_MS - Date.now();
+		const due = expiry - COUNTDOWN_LEAD_MS - Date.now();
 		track.timer = setTimeout(() => void this.#fire(track), Math.max(0, due));
 	}
 
 	/**
-	 * `track`'s countdown is due: compacts its conversation while the cache is still warm, the conversation idle (no
-	 * run, no compaction under way) and on the request's model. The track stays for the compaction's `beforeCompact`,
-	 * which asks the summary from the cache, and is forgotten at its expiry if no compaction asked.
+	 * `track`'s countdown is due: compacts its conversation while the cache is still warm, the conversation at rest, on
+	 * the request's model and the setting still on. The track stays for the compaction's `beforeCompact`, which asks the
+	 * summary from the cache, and is forgotten at its expiry if no compaction asked.
 	 */
 	async #fire(track: Track): Promise<void> {
 		const { conversationId, harness, sent } = track;
 		let compacting = false;
 		try {
 			if (!this.#current(track) || sent === undefined || !this.#warm(track)) return;
-			if (this.#host.harness() !== harness) return;
-			const live = await harness.snapshot(LiveDoc, conversationId, BACKGROUND_CONTEXT);
-			if (live?.run !== undefined || live?.compactions !== undefined) return;
+			if (this.#host.harness() !== harness || !tailSupported(sent.model.api)) return;
+			const from = this.#host.tokens();
+			if (from === undefined || (track.promptTokens ?? 0) < from) return;
+			if (!(await this.#host.atRest(harness, conversationId, BACKGROUND_CONTEXT))) return;
 			const conversation = await harness.conversation(conversationId, BACKGROUND_CONTEXT);
 			if (conversation === undefined) return;
 			const { model } = await conversation.agent(BACKGROUND_CONTEXT);
 			if (model?.provider !== sent.model.provider || model.modelId !== sent.model.id) return;
 			// A request that started meanwhile replaced the track: the conversation isn't idle.
 			if (!this.#current(track)) return;
+			const expiresAt = expiryOf(track) ?? 0;
 			this.#forgetAtExpiry(track);
 			compacting = true;
-			await conversation.compact(undefined, BACKGROUND_CONTEXT);
+			track.pause = {};
+			const task = await conversation.compact(undefined, BACKGROUND_CONTEXT);
+			const { outcome } = (await harness.waitForTask(task, BACKGROUND_CONTEXT)).state;
+			// Nothing to cut, a summary that failed, or one that a person cancelled: nothing was compacted.
+			if (outcome.status !== "completed") return;
+			if (outcome.result.entryId === undefined && outcome.result.submissionId === undefined) return;
+			// Another plugin's hook gave the summary: it isn't this one's to count.
+			if (track.pause.spent === undefined) return;
+			await this.#host.compacted({
+				harness,
+				conversationId,
+				model: sent.model,
+				promptTokens: track.promptTokens ?? 0,
+				spent: track.pause.spent,
+				expiresAt,
+			});
 		} catch (error) {
 			// A harness closing refuses its reads: no failure.
 			if (this.#host.harness() === harness)
@@ -221,27 +270,43 @@ export class CacheAwareCompaction {
 	/**
 	 * Durable's `beforeCompact`: the summary from the cache while the conversation's last request is warm and can be
 	 * replayed (see the file's head); `undefined` lets Durable summarize. Ends the conversation's track either way: the
-	 * compaction replaces the messages its request was built from.
+	 * compaction replaces the messages its request was built from. In a pause it is this summary or none.
 	 */
 	async #compacting(
-		compaction: { readonly reason: string; readonly instructions?: string },
+		compaction: { readonly reason: string; readonly firstKept: EntryId; readonly instructions?: string },
 		api: HookApi,
 		context: Context,
-	): Promise<{ readonly kind: "summary"; readonly summary: string } | undefined> {
+	): Promise<{ readonly kind: "summary"; readonly summary: string } | { readonly kind: "decline" } | undefined> {
 		const track = this.#tracks.get(api.conversationId);
 		if (track === undefined) return undefined;
 		this.#drop(track);
 		const { sent } = track;
-		if (sent === undefined || compaction.reason === "overflow" || !this.#warm(track)) return undefined;
-		if (!tailSupported(sent.model.api)) return undefined;
+		const otherwise = track.pause === undefined ? undefined : ({ kind: "decline" } as const);
+		if (this.#host.tokens() === undefined) return otherwise;
+		if (sent === undefined || compaction.reason === "overflow" || !this.#warm(track)) return otherwise;
+		if (!tailSupported(sent.model.api)) return otherwise;
 		try {
 			const summary = await this.#summarize(track, sent, compaction.instructions, api, context);
-			return summary === undefined ? undefined : { kind: "summary", summary };
+			if (summary === undefined) return otherwise;
+			const words = await this.#keptWords(track, compaction.firstKept, api, context);
+			return { kind: "summary", summary: words === undefined ? summary : `${summary}\n\n${words}` };
 		} catch (error) {
 			if (context.abortSignal?.aborted !== true)
 				reportError("compaction: a summary from the prompt cache", error, BACKGROUND_CONTEXT);
-			return undefined;
+			return otherwise;
 		}
+	}
+
+	/** What people wrote in `track`'s conversation before `firstKept`, the first entry kept beside the summary. */
+	async #keptWords(track: Track, firstKept: EntryId, api: HookApi, context: Context): Promise<string | undefined> {
+		const words = new KeptWords(!(await this.#top(track, context)));
+		let cursor: Cursor | undefined;
+		do {
+			const page = await api.entries({ order: "ascending", maxEntryId: firstKept }, 200, cursor, context);
+			for (const entry of page.items) if (entry.id !== firstKept) words.add(entry);
+			cursor = page.next;
+		} while (cursor !== undefined);
+		return words.text();
 	}
 
 	/**
@@ -279,6 +344,7 @@ export class CacheAwareCompaction {
 			},
 		);
 		await this.#record(track, answer);
+		if (track.pause !== undefined) track.pause.spent = answer.usage.cost.total;
 		return summaryOf(answer);
 	}
 
@@ -297,7 +363,7 @@ export class CacheAwareCompaction {
 
 	/** Whether `track`'s request's cache entry is estimated warm long enough for a summary request now. */
 	#warm(track: Track): boolean {
-		return track.sent !== undefined && Date.now() + SEND_MARGIN_MS < expiryOf(track);
+		return track.sent !== undefined && Date.now() + SEND_MARGIN_MS < (expiryOf(track) ?? 0);
 	}
 
 	/** Ends `track`'s countdown, if armed, and forgets it once its cache entry expired. */
@@ -307,7 +373,12 @@ export class CacheAwareCompaction {
 			track.armed = false;
 			this.#host.busy(-1);
 		}
-		track.timer = setTimeout(() => this.#drop(track), Math.max(0, expiryOf(track) - Date.now()));
+		track.timer = setTimeout(() => this.#drop(track), Math.max(0, (expiryOf(track) ?? 0) - Date.now()));
+	}
+
+	/** Whether `track`'s conversation is top-level: no agent's subagent. */
+	#top({ harness, conversationId }: Track, context: Context): Promise<boolean> {
+		return topLevel({ commit: harness.commit.bind(harness), conversationId }, context);
 	}
 
 	/** Whether `track` is still its conversation's. */
@@ -324,10 +395,10 @@ export class CacheAwareCompaction {
 	}
 }
 
-/** When `track`'s request's cache entry is estimated to expire (0: not sent yet). */
-function expiryOf({ sent, promptTokens }: Track): number {
-	if (sent === undefined) return 0;
-	return cacheExpiry(sent.model, sent.retention, promptTokens ?? 0, sent.sentAt);
+/** When `track`'s request's cache entry is estimated to expire (`undefined`: not sent yet, or nobody knows). */
+function expiryOf({ sent, promptTokens, warmed }: Track): number | undefined {
+	if (sent === undefined) return undefined;
+	return cacheExpiry(sent.model, sent.retention, promptTokens ?? 0, sent.sentAt, warmed);
 }
 
 /** Whether `current` starts with `sent`, message by message (the same objects, or equal ones). */

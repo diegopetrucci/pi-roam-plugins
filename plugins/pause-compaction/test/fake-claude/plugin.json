@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "fake-claude",
+	"title": "Fake Claude",
+	"version": "0.0.0",
+	"description": "A model provider for tests: Claude's API as pi-ai speaks it, answered by the test."
+}

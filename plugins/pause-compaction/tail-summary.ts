@@ -74,10 +74,12 @@ export function summaryOf(answer: AssistantMessage): string | undefined {
 }
 
 // Durable's summarization prompt (`packages/durable/src/harness/compaction.ts`, not exported), with the instruction to
-// stop the work first: the model reads it as the next turn of its own conversation, with its tools still offered.
+// stop the work first: the model reads it as the next turn of its own conversation, with its tools still offered. This
+// fork adds the sections on decisions, questions and running work. What people wrote is added to the summary by code
+// (`kept-words.ts`), as no instruction makes a model repeat words exactly.
 const TAIL_PROMPT = `Stop working on the task now: do not call any tools and do not answer anything in the conversation. The conversation is about to be compacted: everything above will be replaced by the summary you write now.
 
-Create a structured context checkpoint summary that another LLM will use to continue the work. If the conversation starts with an earlier summary, preserve its information and fold the newer messages into it.
+Create a structured context checkpoint summary that another LLM will use to continue the work. If the conversation starts with an earlier summary, preserve its information and fold the newer messages into it. What people wrote is added below your summary word for word, so don't copy their messages: say what they led to.
 
 Use this EXACT format:
 
@@ -88,18 +90,28 @@ Use this EXACT format:
 - [Any constraints, preferences, or requirements mentioned by user]
 - [Or "(none)" if none were mentioned]
 
+## Decisions & Permissions
+- **[What was decided, allowed or refused]**: [by whom and when, in their own words where they matter] [what it covers and what it doesn't] [still open, or used up]
+- [Never make a permission wider than the words that gave it: one that was given for one thing, once or under a condition stays that. If you are unsure whether something was allowed, write that it must be asked again]
+- [Or "(none)" if none were made]
+
+## Open Questions
+- [Each question to a person that has no answer yet, word for word, with the choices and the recommendation given]
+- [Questions others wait on you to answer]
+- [Or "(none)" if there are none]
+
 ## Progress
 ### Done
 - [x] [Completed tasks/changes]
 
 ### In Progress
-- [ ] [Current work]
+- [ ] [Current work: who or what does it (agents, processes and schedules by their exact names), its state, its branch, pull request or other links, and what you wait for]
 
 ### Blocked
 - [Issues preventing progress, if any]
 
 ## Key Decisions
-- **[Decision]**: [Brief rationale]
+- **[Technical decision of your own]**: [Brief rationale]
 
 ## Next Steps
 1. [Ordered list of what should happen next]
@@ -108,7 +120,7 @@ Use this EXACT format:
 - [Any data, examples, or references needed to continue]
 - [Or "(none)" if not applicable]
 
-Keep each section concise. Preserve exact file paths, function names, and error messages. Output only the summary.`;
+Keep each section concise. Preserve exact file paths, links, ids, function names, and error messages. Output only the summary.`;
 
 /** An Anthropic message without cache markers on its content blocks. */
 function unmarked(message: unknown): unknown {
