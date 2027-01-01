@@ -75,7 +75,7 @@ export async function runRole({
 		];
 		const asks = callAnswer("codemode", {
 			code:
-				`const answer = await tools.${tool}({ task: "Look into it.", folder: ${JSON.stringify(folder)} }); ` +
+				`const answer = await tools.${tool}({ task: "Look into it.", wait: true, folder: ${JSON.stringify(folder)} }); ` +
 				"const { agents } = await tools.pi__subagents__tools__list({ archived: true }); " +
 				note("{ answer, subagent: agents[0] }"),
 		});

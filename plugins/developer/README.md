@@ -20,6 +20,8 @@ Ask your agent, for example "have the developer add a `--json` flag, with tests"
 
 The developer works in your session's folder, or in another one if you name it, on your session's model. It implements only that task, runs the checks and reports what it changed. To use another model, name it in your request.
 
+It works in the background, often for some minutes: your agent goes on or ends its turn, and the developer's report reaches it later as a message. A subagent, such as a thread of a project, can ask too and gets the report itself.
+
 ## What the subagent can do
 
 It can read files, write and edit them, and run **any command**, without asking you. It also has code mode and the tools of every connected MCP server.
@@ -29,9 +31,12 @@ Its write and edit tools refuse files outside the working folder, also when a sy
 ## Good to know
 
 - The subagent sees none of your conversation, only what your agent puts in the task.
-- It works in the same folder as your agent, so both can edit the same files.
-- You can watch it work in the session's list of subagents, and stop it there. Changes it already made stay.
+- It works in the same folder as your agent, so both can edit the same files. Your agent is told to leave them alone until the report, and a second developer isn't started in that folder meanwhile, nor while you have the first one work on after its report.
+- You can watch it work in the session's list of subagents, write to it and stop it there. Changes it already made stay. It is archived once it has reported.
+- It has 60 minutes for one task. A failure, a stop and the end of that time are reported too.
+- At most six of these subagents work in a session at once, those of the other three plugins included. After five reports in a row that each started another one, your agent has to go on without, until you write.
 - It needs Pi Roam's own subagents and code mode to be on.
+- **Changed after 0.1.4:** the tool no longer answers with the report. A script of yours that needs it in the call passes `wait: true`, which holds your agent until then.
 - To turn it off, or take its write or edit tool away, open **Settings → Agent tools → Developer**.
 
 Adapted from my pi extension [`developer`](https://github.com/diegopetrucci/pi-extensions/tree/main/extensions/developer).

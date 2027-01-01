@@ -52,13 +52,15 @@ Finish with a report containing, in this order:
 
 Do not request code review yourself; the caller owns review.`;
 
-export default defineFacet((_host, self) =>
-	serveSubagent(self, DeveloperKind, SWITCHES, {
+export default defineFacet((host, self) =>
+	serveSubagent(host, self, DeveloperKind, SWITCHES, {
 		title: "Developer",
-		name: "developer",
+		plugin: "developer",
 		verb: "implement",
-		description:
-			"Implements exactly one well-scoped task in your folder, checks it and reports. Give it the acceptance criteria and the checks to run. It edits files and runs any command.",
+		description: "Implements exactly one well-scoped task in your folder, checks it and reports.",
+		when: "Use it for work you can describe fully, so that you stay free meanwhile. Give it the acceptance criteria and the checks to run. It edits files and runs any command: one at a time per folder, and keep out of its files until it reports.",
+		minutes: 60,
+		writes: true,
 		prompt: PROMPT,
 		tools: ["read", "bash"],
 		ownTools: fileTools,

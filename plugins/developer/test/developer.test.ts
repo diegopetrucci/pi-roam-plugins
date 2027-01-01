@@ -20,7 +20,7 @@ it("hands a task to a subagent on the same model, which can change files, run co
 		},
 	});
 	assert.deepEqual(answer, { answer: "Checked.", model: "faux-1" });
-	assert.match(subagent.name, /^developer-/);
+	assert.match(subagent.name, /^Developer: /);
 	assert.deepEqual([subagent.model.provider, subagent.model.model], [providers.here, "faux-1"]);
 	assert.match(probes.bash!, /notes.*two/, "it works in the folder it was given");
 	const refused = Object.keys(probes).filter((name) => probes[name]!.startsWith("REFUSED"));
