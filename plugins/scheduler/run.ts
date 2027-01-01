@@ -20,6 +20,7 @@ import {
 import { callerKey, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import type { ScheduleId } from "./contract.ts";
+import { written } from "./next-run.ts";
 import { schedulerPlugin } from "./plugin.ts";
 import { type ScheduleRow, ScheduleStore } from "./store.ts";
 
@@ -57,10 +58,9 @@ export async function run(host: ServerHost, due: Due, planned: EpochMs | undefin
 
 async function send({ schedule, workspace, plan }: Due, planned: EpochMs | undefined, root: Root): Promise<void> {
 	const name = await nameIn(workspace, schedule, root);
-	const due = Temporal.Instant.fromEpochMilliseconds(planned ?? epochNow()).toZonedDateTimeISO(plan.timeZone);
 	await (await root.get(SessionControl, { session: sessionOf(workspace) })).send(
 		{
-			text: `Scheduled run, due ${due.toString({ smallestUnit: "minute" })}.\n\n${plan.prompt}`,
+			text: `Scheduled run, due ${written(planned ?? epochNow(), plan.timeZone)}.\n\n${plan.prompt}`,
 			author: { kind: "plugin", plugin: schedulerPlugin.name, name },
 			// One per planned run, so that one sent again after a crash is taken once; each run by hand is its own.
 			requestId: `${schedule}:${planned ?? uuidv7()}`,

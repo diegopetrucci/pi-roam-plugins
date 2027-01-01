@@ -1,9 +1,9 @@
-// When a plan runs next, daylight saving changes included.
+// When a plan runs next, daylight saving changes included, and how that time is written.
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { EVERY_DAY } from "../contract.ts";
-import { knownTimeZone, nextRun } from "../next-run.ts";
+import { knownTimeZone, nextRun, written } from "../next-run.ts";
 
 const next = (time: string, days: number[], after: string, timeZone = "Europe/Rome") =>
 	new Date(nextRun({ time, days, timeZone }, ids.epochMs(Date.parse(after)))).toISOString();
@@ -37,4 +37,15 @@ it("runs a skipped time after the gap, and a repeated one once", () => {
 it("knows IANA time zones only", () => {
 	assert.equal(knownTimeZone("Europe/Rome"), true);
 	assert.equal(knownTimeZone("Europe/Atlantis"), false);
+});
+
+it("writes a time with its day and zone, the offset telling a repeated hour's two times apart", () => {
+	const at = (time: string, timeZone: string) => written(ids.epochMs(Date.parse(time)), timeZone);
+	assert.equal(
+		at("2026-12-31T20:45:30Z", "Europe/Berlin"),
+		"Thursday, 31 December 2026 at 21:45 (Europe/Berlin, UTC+01:00)",
+	);
+	assert.equal(at("2026-12-31T23:00:00Z", "Europe/Rome"), "Friday, 1 January 2027 at 00:00 (Europe/Rome, UTC+01:00)");
+	assert.equal(at("2026-10-25T00:30:00Z", "Europe/Rome"), "Sunday, 25 October 2026 at 02:30 (Europe/Rome, UTC+02:00)");
+	assert.equal(at("2026-10-25T01:30:00Z", "Europe/Rome"), "Sunday, 25 October 2026 at 02:30 (Europe/Rome, UTC+01:00)");
 });
