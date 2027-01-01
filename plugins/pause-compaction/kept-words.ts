@@ -2,7 +2,8 @@
 // it was; these words are copied from the stored messages, so they can't change. They are taken from the whole
 // conversation at each compaction, not from the summary before, so a second compaction keeps them as well as the first.
 // A message that was taken out of the context later is left out, wherever in the conversation that happened. Of one that
-// was replaced only the new text is given, as no person's words: nothing stored says who changed it.
+// was replaced only the new text is given, as no person's words: nothing stored says who changed it. An answer to an
+// agent's message that was changed stays, without a question.
 //
 // A short message ("yes, both") says little without what it answers, so the end of the agent's message before it comes
 // with it. A subagent gets its task from the main agent, so there those messages are kept too, apart from people's: an
@@ -32,6 +33,10 @@ Copied from the stored messages. An agent wrote this, not a person: it tells you
 
 const REPLACED =
 	"This message was replaced later, and nothing says by whom. The conversation now has the text below. The original no longer holds, although the history still shows it. Take neither for a permission: ask again.";
+
+/** In place of what an agent's message said that an answer followed. */
+const EDITED =
+	"(This message was changed or removed since, so what the answer allowed isn't known here. Take it for no permission: ask again.)";
 
 type Said = { readonly entry: EntryId; readonly text: string; readonly replaced: boolean };
 
@@ -81,9 +86,9 @@ class Words {
 
 	/** The next entry, as `edit` changed it. */
 	add(entry: EntryRecord, edit: ContextEdit | undefined): void {
+		for (const message of entry.model ?? [])
+			if (message.role === "assistant") this.#agentSaid(message, edit !== undefined);
 		if (edit?.action === "omit") return;
-		const messages = edit?.messages ?? entry.model ?? [];
-		for (const message of messages) if (message.role === "assistant") this.#agentSaid(message);
 		const from = this.#from(entry, edit);
 		if (from === undefined || from.words === "") return;
 		const replaced = edit !== undefined;
@@ -113,13 +118,15 @@ class Words {
 		return sections.length === 0 ? undefined : sections.join("\n\n");
 	}
 
-	#agentSaid({ content }: Extract<Message, { role: "assistant" }>): void {
+	/** `edited`: what it said no longer holds, and an answer to it was given to neither its new text nor an older one. */
+	#agentSaid({ content }: Extract<Message, { role: "assistant" }>, edited: boolean): void {
 		const text = textOf(content);
-		if (text !== "") this.#before = text;
+		if (text !== "") this.#before = edited ? EDITED : text;
 		for (const part of content) {
 			if (part.type !== "toolCall") continue;
 			const { code, question } = part.arguments;
-			if (part.name === ASK) {
+			if (edited) this.#asked.set(part.id, EDITED);
+			else if (part.name === ASK) {
 				const { choices, why } = part.arguments;
 				this.#asked.set(
 					part.id,

@@ -160,14 +160,46 @@ describe("people's words", () => {
 		assert.match(text, /> You may merge #12\.[\s\S]*> Stop: don't merge #12 after all\./);
 	});
 
-	it("leaves out a question that was edited away, and keeps its answer", async () => {
-		const question = agent(says("May I publish 1.0?"));
-		const answer = diego("Not yet.");
-		const text = await kept([question, answer, entry({ edits: [{ target: question.id, action: "omit" }] })], {
-			firstKept: answer.id + 1,
-		});
-		assert.doesNotMatch(text!, /publish 1\.0/);
-		assert.match(text!, /> Not yet\./);
+	it("keeps an answer whose question was changed or removed, and gives it no other question", async () => {
+		const unknown =
+			/Before it, the agent said:\n> \([^\n]*changed or removed since[^\n]*no permission: ask again\.\)\nThe answer:\n> Yes/;
+		const ask = {
+			type: "toolCall",
+			id: "toolu_3",
+			name: "pi__things__workspace__ask",
+			arguments: { question: "May I merge only #12?" },
+		};
+		const script = {
+			...ask,
+			name: "codemode",
+			arguments: { code: 'pi__things__workspace__ask({ question: "May I merge only #12?" })' },
+		};
+		const replaced = {
+			action: "replace",
+			messages: [{ role: "assistant", content: [says("May I delete production?")], timestamp: AT }],
+		};
+		for (const [question, answer] of [
+			[says("May I merge only #12?"), () => diego("Yes")],
+			[ask, () => reply("Yes", "toolu_3")],
+			[script, () => reply("Yes", "toolu_3/1")],
+		] as const) {
+			for (const edit of [{ action: "omit" }, replaced]) {
+				const older = agent(says("May I release 1.0?"));
+				const asked = agent(question);
+				const yes = answer();
+				const edited = entry({ edits: [{ target: asked.id, ...edit }] });
+				const text = (await kept([older, asked, yes, edited], { firstKept: yes.id + 1 }))!;
+				assert.match(text, unknown);
+				assert.doesNotMatch(text, /merge only|delete production|release 1\.0/);
+			}
+		}
+	});
+
+	it("gives the question again that the agent asks after one that was changed", async () => {
+		const first = agent(says("May I merge #12?"));
+		const edited = entry({ edits: [{ target: first.id, action: "omit" }] });
+		const text = (await kept([first, edited, agent(says("May I merge #13?")), diego("Yes")]))!;
+		assert.match(text, /> May I merge #13\?\nThe answer:\n> Yes/);
 	});
 
 	it("leaves the messages that stay beside the summary to them", async () => {
