@@ -2,6 +2,11 @@
 
 Notable user-facing changes to this package are listed here, newest first.
 
+## [0.3.1] - 2027-01-01
+
+- The ntfy topic's address has a line of its own on computers too, so that it can be read in full.
+- The README now shows pictures of a notification and of the settings.
+
 ## [0.3.0] - 2026-12-31
 
 - **A click on a notification opens its session.** On a Mac it opens in the Pi Roam app. On your phone, a tap on an ntfy notification opens it in the browser, if your Pi has a public address or remote access through Radius.
