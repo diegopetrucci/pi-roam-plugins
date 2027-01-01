@@ -1,0 +1,7 @@
+{
+  "$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+  "name": "mitsuhiko.compaction",
+  "version": "0.0.0",
+  "title": "Stand-in for mitsuhiko/pi-compaction",
+  "description": "For tests: the name of the extension that plugin gives each conversation, and nothing of what it does."
+}

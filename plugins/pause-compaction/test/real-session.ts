@@ -6,6 +6,8 @@ import {
 	BACKGROUND_CONTEXT as context,
 	idOf,
 	type PiRoamPrincipal,
+	Request,
+	RequestInbox,
 	sessionOf,
 	until,
 } from "@earendil-works/pi-roam/v1";
@@ -13,12 +15,12 @@ import type { ModelId } from "@earendil-works/pi-roam/v1/providers";
 import { makeThing, makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { owner, ROOT_CONVERSATION, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { FakeClaude } from "../../../test/fake-claude/contract.ts";
 import { type Settings, SettingsKind } from "../contract.ts";
 import { type Answer, type Body, claudeApi } from "./claude-api.ts";
-import { FakeClaude } from "./fake-claude/contract.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
-const FAKE = fileURLToPath(new URL("fake-claude", import.meta.url));
+const FAKE = fileURLToPath(new URL("../../../test/fake-claude", import.meta.url));
 
 export type Options = {
 	readonly answer: (body: Body, requests: readonly Body[]) => Answer;
@@ -95,6 +97,21 @@ export async function realSession({ answer, settings, model = "minute", plugins 
 					},
 					ctx,
 				),
+			),
+		/** Compacts as a person's `/compact` does. */
+		compact: () =>
+			asServer(async (ctx) =>
+				(await ctx.get(AgentConversation, { session, conversation: ROOT_CONVERSATION })).compact!({}, ctx),
+			),
+		/** Answers the agent's open question as the person. */
+		reply: (text: string) =>
+			t.host.root(
+				async (ctx) => {
+					const { rows } = await (await ctx.get(RequestInbox, {})).page({ closed: false, limit: 1 }, ctx);
+					await (await ctx.get(Request, { request: rows[0]!.request })).answer!({ answer: { text } }, ctx);
+				},
+				context,
+				{ principal: me },
 			),
 		tally: () => withSettings(async (kind) => kind.tally!.value),
 		/** The main conversation's entries, oldest first. */
