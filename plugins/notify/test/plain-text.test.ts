@@ -62,6 +62,20 @@ describe("an answer shows", () => {
 	shows("no controls", "a\x1b[31mb\x1b]52;c;ZXZpbA==\x07c\x9b1md\0e \u202Egnp\u2066 \ud83d.", "abcd e gnp .");
 });
 
+describe("a Markdown table", () => {
+	shows(
+		"keeps escaped pipes in headings, cells and inline code",
+		[String.raw`| A\|B | Kind |`, "| --- | --- |", "| `x\\|y` | code |", String.raw`| a\|\|b | \| |`].join("\n"),
+		"A|B, Kind x|y, code a||b, |",
+	);
+	shows(
+		"distinguishes escaped pipes from separators after escaped backslashes",
+		String.raw`| path\\| x\\\|y |`,
+		String.raw`path\, x\|y`,
+	);
+	shows("does not change backslashes in code outside a table", "Use `x\\|y`.", String.raw`Use x\|y.`);
+});
+
 describe("an answer's indented code is left out, and indented text kept", () => {
 	const cases: [what: string, markdown: string, text: string][] = [
 		["nested bullets", "- Build\n\n    - Compile\n    - Package\n\n- Ship", "• Build • Compile • Package • Ship"],
