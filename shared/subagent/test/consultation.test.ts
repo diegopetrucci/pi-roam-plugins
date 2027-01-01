@@ -31,7 +31,7 @@ import { SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
 import { stopConversation } from "@earendil-works/pi-roam/v1/worker/sessions";
 
 /** Pi Roam's own plugins that the tools call. */
-const BUILT_IN = ["subagents", "providers"].map((name) => builtInPlugin(name));
+const BUILT_IN = ["subagents", "providers", "environments"].map((name) => builtInPlugin(name));
 
 const root = (plugin: string) => fileURLToPath(new URL(`../../../plugins/${plugin}/`, import.meta.url));
 
@@ -360,23 +360,44 @@ it("stops a chain of reports that each start another adviser", async (t) => {
 	assert.equal(round, 7);
 });
 
-it("lets one developer at a time change the files of a folder", async (t) => {
-	const elsewhere = realpathSync(mkdtempSync(join(tmpdir(), "consultation-")));
-	t.after(() => rmSync(elsewhere, { recursive: true, force: true }));
-	const implement = (folder?: string) =>
-		`await tools.developer__tools__implement({ task: "Do it ${folder ?? "here"}"${folder === undefined ? "" : `, folder: "${folder}"`} })`;
+it("lets one developer at a time change the files of a folder, whatever name it is given by", async (t) => {
+	const other = realpathSync(mkdtempSync(join(tmpdir(), "consultation-")));
+	t.after(() => rmSync(other, { recursive: true, force: true }));
+	mkdirSync(join(other, "repo", "sub"), { recursive: true });
 	const s = await session(t, async ({ who, last }) => {
 		if (who === "developer") return new Promise<never>(() => {});
 		if (!last.includes("Go")) return "Fine.";
+		const folders = [
+			undefined,
+			join(s.folder, "sub"),
+			join(other, "to-here"),
+			join(other, "to-repo"),
+			join(other, "repo"),
+			join(other, "to-repo", "sub"),
+			join(other, "missing"),
+		];
+		const calls = folders.map((folder, n) => ({ task: `Do ${n}`, folder }));
 		return script(
-			`const all = []; for (const go of [async () => ${implement()}, async () => ${implement(`${s.folder}/sub`)}, async () => ${implement(elsewhere)}]) ` +
-				'all.push(await go().then(() => "ok", (e) => "refused " + e)); return all',
+			`const all = []; for (const call of ${JSON.stringify(calls)}) ` +
+				"all.push(await tools.developer__tools__implement(call).then(() => 'ok', ({ message }) => message)); return all",
 		);
 	});
+	symlinkSync(s.folder, join(other, "to-here"));
+	symlinkSync(join(other, "repo"), join(other, "to-repo"));
 	await s.h.ask("Go", context);
-	const said = await s.seen("main", /refused/);
-	assert.match(said, /\["ok","refused [^"]*\\"Developer: Do it here\\" is already changing files in [^"]*","ok"\]/);
-	assert.match(await s.seen("developer", /./), /Do it here$/);
+	const said = await s.seen("main", /changing files/);
+	const busy = (n: number, folder: string) =>
+		`"Developer: Do ${n}" is already changing files in ${folder}. Wait for its report, or give this one another checkout as \`folder\`.`;
+	const all = JSON.parse(said.slice(said.indexOf("["))) as string[];
+	assert.deepEqual(all.slice(0, 6), [
+		"ok",
+		busy(0, s.folder),
+		busy(0, s.folder),
+		"ok",
+		busy(3, join(other, "repo")),
+		busy(3, join(other, "repo")),
+	]);
+	assert.match(all[6]!, /missing can't be read/);
 });
 
 it("stops an adviser when its time is over, and says so", async (t) => {

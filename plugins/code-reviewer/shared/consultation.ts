@@ -25,6 +25,7 @@ import {
 	type SettledSubmissionRecord,
 	SubmissionSettled,
 	type TaskId,
+	type TaskRecord,
 	type TaskRuntime,
 	type Tx,
 } from "@earendil-works/pi-roam/v1/worker";
@@ -80,9 +81,10 @@ export type Ending = {
 type At = { readonly adviser: ConversationId; readonly attempt: number };
 export type Phase =
 	| { phase: "register" }
-	| ({ phase: "give" } & At)
+	/** `asked`: it has the task already, and its time runs. Not so when the models before weren't there at all. */
+	| ({ phase: "give"; asked: boolean } & At)
 	| ({ phase: "work" } & At)
-	| ({ phase: "change-model" } & At)
+	| ({ phase: "change-model"; asked: boolean } & At)
 	/** Puts the adviser away. `ending`: not said yet, the call waits for it. `follow`: the thread's answer is awaited. */
 	| { phase: "put-away"; adviser: ConversationId; ending: Ending | null; follow: ConversationId | null }
 	/** The report woke a thread that had ended its turn: what it now answers goes to the main agent. */
@@ -156,46 +158,41 @@ export function consultationTasks(plugin: string, sources: Sources) {
 				} catch (error) {
 					runtime.signal.throwIfAborted();
 					if (open.closing) throw error;
-					const ending = failed(`It couldn't be started: ${messageOf(error)}`, "");
-					const main = conversationId((await known(sources, context)).main);
-					const conversation = (await runtime.conversation(main, context))!;
-					return runtime.commit(async (tx) => {
-						// The call that asked says it, unless a restart ended it.
-						if (await isLive(tx, input.call))
-							return { ...DONE, outcome: { status: "completed", result: ending } };
-						await conversation.admit(
-							tx,
-							report(input, undefined, ending, runtime.taskId, { adviser: adviser!, name: input.name }),
-						);
-						return DONE;
-					}, context);
+					return next(
+						runtime,
+						putAway(adviser, failed(`It couldn't be started: ${messageOf(error)}`, "")),
+						context,
+					);
 				}
-				return next(runtime, { phase: "give", adviser: adviser!, attempt: 0 }, context);
+				return next(runtime, { phase: "give", adviser: adviser!, attempt: 0, asked: false }, context);
 			},
 
 			give: async ({ input, state }, runtime, context) => {
-				const { adviser, attempt } = state.checkpoint;
+				const { adviser, attempt, asked } = state.checkpoint;
 				const { model, label } = input.attempts[attempt]!;
+				if (asked && (await isLate(runtime, context)))
+					return next(runtime, putAway(adviser, late(input, label)), context);
 				if (model !== undefined && runtime.models.getModel(model.provider, model.model) === undefined)
-					return attempt + 1 < input.attempts.length
-						? next(runtime, { phase: "change-model", adviser, attempt: attempt + 1 }, context)
-						: next(runtime, putAway(adviser, failed(`The model ${label} isn't available here.`, label)), context);
+					return next(runtime, without(state.checkpoint, input, "it isn't there"), context);
 				const settings = await known(sources, context);
 				const conversation = (await runtime.conversation(adviser, context))!;
 				return runtime.commit(async (tx) => {
+					// A person's Stop that came before this: it found nothing at work, and must still hold.
+					if ((await tx.doc(StopsDoc, adviser)).count > 0)
+						return { status: "running", checkpoint: putAway(adviser, { ...STOPPED, label }) };
 					await conversation.admit(tx, {
 						...inputDraft(
 							authorOf(settings, runtime.conversationId),
-							attempt === 0
-								? input.task
-								: `${label} takes over: the model before it isn't available. Do the task above.`,
+							asked
+								? `${label} takes over: the model before it isn't available. Do the task above.`
+								: input.task,
 							[],
 						),
 						whenBusy: "steer",
 						requestId: `consultation:${runtime.taskId}:${attempt}`,
 						notify: { taskId: runtime.taskId, key: settledKey(attempt) },
 					});
-					if (attempt === 0)
+					if (!asked)
 						await tx.createTask(
 							Clock,
 							{ consultation: runtime.taskId, adviser, tick: (input.minutes * 60_000) / TICKS },
@@ -214,20 +211,17 @@ export function consultationTasks(plugin: string, sources: Sources) {
 				const settled = await runtime.readSignal(SubmissionSettled, settledKey(attempt), context);
 				if (settled?.kind !== "value") throw new Error(`${plugin}: a consultation woke without its answer`);
 				const { label } = input.attempts[attempt]!;
-				const late = (await runtime.readSignal(TimeUp, TIME_UP, context)) !== undefined;
+				const over = await isLate(runtime, context);
 				let ending: Ending | undefined;
 				await runtime.commit(async (tx) => {
 					ending = { ...(await endingOf(tx, adviser, settled.value)), label };
 					return undefined;
 				}, context);
-				if (ending!.state === "failed" && isUnavailable(ending!.text) && attempt + 1 < input.attempts.length)
-					return next(runtime, { phase: "change-model", adviser, attempt: attempt + 1 }, context);
-				for (const { id } of await runtime.ownedTasks(context)) await runtime.abortOwned(id, context);
-				if (ending!.state === "stopped" && late)
-					ending = failed(
-						`It was stopped: it had worked for its ${input.minutes} minutes without an answer.`,
-						label,
-					);
+				const more = attempt + 1 < input.attempts.length && !over;
+				if (more && ending!.state === "failed" && isUnavailable(ending!.text))
+					return next(runtime, { phase: "change-model", adviser, attempt: attempt + 1, asked: true }, context);
+				await endClock(runtime, context);
+				if (ending!.state === "stopped" && over) ending = late(input, label);
 				if (input.wait) return next(runtime, putAway(adviser, ending!), context);
 				const say = await reporter(sources, input, ending!, adviser, runtime, context);
 				return runtime.commit(
@@ -240,13 +234,21 @@ export function consultationTasks(plugin: string, sources: Sources) {
 			},
 
 			"change-model": async ({ input, state }, runtime, context) => {
-				const { adviser, attempt } = state.checkpoint;
+				const { adviser, attempt, asked } = state.checkpoint;
 				const { model } = input.attempts[attempt]!;
 				const open = await opened(sources, context);
 				const agent = withTicks(open.objects!.agent, "configure");
 				const key = conversationKey(adviser);
 				if (model !== undefined && agent !== undefined) {
-					await chord((ctx) => agent.setModel({ conversation: key, model }, ctx), context);
+					try {
+						await chord((ctx) => agent.setModel({ conversation: key, model }, ctx), context);
+					} catch (error) {
+						// Pi going down is no answer. A refusal is: the model was taken away meanwhile.
+						runtime.signal.throwIfAborted();
+						if (open.closing) throw error;
+						const after = without(state.checkpoint, input, messageOf(error));
+						return next(runtime, after, context);
+					}
 					await until(
 						sources.settings,
 						(now) => now?.known === true && now.conversations.get(key)?.model?.model === model.model,
@@ -254,13 +256,15 @@ export function consultationTasks(plugin: string, sources: Sources) {
 					);
 					await open.ready(context);
 				}
-				return next(runtime, { phase: "give", adviser, attempt }, context);
+				return next(runtime, { phase: "give", adviser, attempt, asked }, context);
 			},
 
 			"put-away": async ({ input, state }, runtime, context) => {
 				const { adviser, ending, follow } = state.checkpoint;
+				await endClock(runtime, context);
+				const listed = (await known(sources, context)).conversations.get(conversationKey(adviser))?.name;
 				try {
-					await archive(sources, adviser, context);
+					if (listed !== undefined) await archive(sources, adviser, context);
 				} catch (error) {
 					runtime.signal.throwIfAborted();
 					if (sources.harness.value?.closing !== false) throw error;
@@ -270,7 +274,8 @@ export function consultationTasks(plugin: string, sources: Sources) {
 				const say = ending === null ? undefined : await reporter(sources, input, ending, adviser, runtime, context);
 				return runtime.commit(async (tx) => {
 					if (say === undefined) return follow === null ? DONE : followed(follow);
-					if (await isLive(tx, input.call))
+					// The call says it, if it waits or never answered that the adviser started. Not if a restart ended it.
+					if ((input.wait || listed === undefined) && (await isLive(tx, input.call)))
 						return { status: "terminal", outcome: { status: "completed", result: ending } };
 					const thread = await say(tx);
 					return thread === null ? DONE : followed(thread);
@@ -313,6 +318,8 @@ const ABORTED = { status: "terminal", outcome: { status: "aborted" } } as const;
 
 const failed = (text: string, label: string): Ending => ({ state: "failed", text, label });
 
+const STOPPED = { state: "stopped", text: "It was stopped before it answered." } as const;
+
 const putAway = (adviser: ConversationId, ending: Ending): Phase => ({
 	phase: "put-away",
 	adviser,
@@ -330,6 +337,28 @@ type Runtime = TaskRuntime<Consultation, Phase, Ending | null, object>;
 
 const next = (runtime: Runtime, checkpoint: Phase, context: Context) =>
 	runtime.commit(() => ({ status: "running", checkpoint }), context);
+
+/** What comes after a model that can't be used, `why`: the next one, or the end. */
+function without(
+	{ adviser, attempt, asked }: At & { readonly asked: boolean },
+	{ attempts }: Consultation,
+	why: string,
+): Phase {
+	if (attempt + 1 < attempts.length) return { phase: "change-model", adviser, attempt: attempt + 1, asked };
+	const { label } = attempts[attempt]!;
+	return putAway(adviser, failed(`The model ${label} can't be used: ${why}.`, label));
+}
+
+const isLate = async (runtime: Runtime, context: Context) =>
+	(await runtime.readSignal(TimeUp, TIME_UP, context)) !== undefined;
+
+const late = ({ minutes }: Consultation, label: string) =>
+	failed(`It was stopped: it had worked for its ${minutes} minutes without an answer.`, label);
+
+/** Ends the adviser's time, so that it never stops what somebody asks of it later. */
+async function endClock(runtime: Runtime, context: Context): Promise<void> {
+	for (const { id } of await runtime.ownedTasks(context)) await runtime.abortOwned(id, context);
+}
 
 export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -424,7 +453,7 @@ async function endingOf(
 				: "";
 		return { state: "answered", text: text.trim() === "" ? "It left no closing message." : text };
 	}
-	if (settled.reason === "aborted") return { state: "stopped", text: "It was stopped before it answered." };
+	if (settled.reason === "aborted") return STOPPED;
 	const said = settled.detail ?? (await tx.doc(LiveDoc, conversation)).runFailure?.detail;
 	const detail = said === undefined ? "" : ` ${typeof said === "string" ? said : JSON.stringify(said)}`;
 	return { state: "failed", text: `It failed: ${settled.reason}.${detail}` };
@@ -529,6 +558,16 @@ async function isLive(tx: Tx, task: TaskId): Promise<boolean> {
 	return status !== undefined && status !== "completing" && status !== "terminal";
 }
 
+/** Whether `consultation`'s adviser has its task, or never will: until then, a Stop finds nothing to stop. */
+export async function isUnderWay(tx: Tx, consultation: TaskId): Promise<boolean> {
+	const state = (await tx.task(consultation))?.state;
+	if (state === undefined || state.status === "completing" || state.status === "terminal") return true;
+	// Cast: the task's own, as its definition stored it. None: it hasn't begun.
+	const at = state.checkpoint as Phase | undefined;
+	if (at === undefined || at.phase === "register") return false;
+	return at.phase === "give" || at.phase === "change-model" ? at.asked : true;
+}
+
 /** Whether `conversation` is an adviser's own. */
 export async function isAdviser(tx: Tx, conversation: ConversationId): Promise<boolean> {
 	const owner = (await tx.conversation(conversation))?.owner?.taskId;
@@ -544,28 +583,24 @@ export async function admitted(
 	plugin: string,
 	asking: ConversationId,
 	wanted: Pick<Consultation, "task" | "writes" | "location" | "title">,
+	settings: KnownSettings,
 ): Promise<number> {
 	let atWork = 0;
 	for (const kind of CONSULTATIONS)
 		for (const status of ["pending", "running", "sleeping", "waiting"] as const)
 			for (const each of (await tx.scanTasks({ kind, status }, 50)).items) {
-				const phase = (each.state.checkpoint as Phase | undefined)?.phase;
-				if (phase === "put-away" || phase === "follow") continue;
+				if (!isAtWork(each.state)) continue;
 				atWork++;
 				// Cast: the task's own input, as its definition stored it.
 				const other = each.input as unknown as Consultation;
 				if (kind === consultationName(plugin) && each.conversationId === asking && other.task === wanted.task)
 					throw new Error(`"${other.name}" is already at work on exactly this. Its report will reach you.`);
-				if (wanted.writes && other.writes && overlap(wanted.location, other.location))
-					throw new Error(
-						`"${other.name}" is already changing files in ${other.location?.folder}. Wait for its report, or give this ` +
-							"one another checkout as `folder`.",
-					);
 			}
 	if (atWork >= MAX_AT_WORK)
 		throw new Error(
 			`${atWork} advisers are at work already, the most at once. Start this one when one has reported.`,
 		);
+	if (wanted.writes) await refuseSecondWriter(tx, wanted.location, settings);
 	const round = await roundOf(tx, asking);
 	if (round > MAX_ROUNDS)
 		throw new Error(
@@ -574,6 +609,50 @@ export async function admitted(
 		);
 	return round;
 }
+
+/** Whether a consultation in `state` still waits for its answer. */
+function isAtWork(state: TaskRecord<unknown, unknown, unknown>["state"]): boolean {
+	if (state.status === "completing" || state.status === "terminal") return false;
+	const phase = (state.checkpoint as Phase | undefined)?.phase;
+	return phase !== "put-away" && phase !== "follow";
+}
+
+/**
+ * Throws when something already changes files in `location`: a consultation under way, or a subagent that reported long
+ * ago and works again, because somebody wrote to it.
+ */
+async function refuseSecondWriter(tx: Tx, location: Location | null, settings: KnownSettings): Promise<void> {
+	for (const kind of CONSULTATIONS) {
+		let cursor: Parameters<Tx["scanTasks"]>[2];
+		do {
+			const page = await tx.scanTasks({ kind, order: "descending" }, 100, cursor);
+			for (const { id, input, state } of page.items) {
+				// Cast: the task's own input, as its definition stored it.
+				const other = input as unknown as Consultation;
+				if (!other.writes) break;
+				const writer = (await tx.scanConversations({ ownerTaskId: id }, 1)).items[0]?.id;
+				const listed = writer === undefined ? undefined : settings.conversations.get(conversationKey(writer));
+				// Somebody may have moved it since.
+				const at = listed?.location ?? other.location;
+				if (!overlap(location, at)) continue;
+				const name = `"${listed?.name ?? other.name}"`;
+				const else_ = "or give this one another checkout as `folder`.";
+				if (isAtWork(state))
+					throw new Error(`${name} is already changing files in ${at?.folder}. Wait for its report, ${else_}`);
+				if (writer !== undefined && (await isBusy(tx, writer)))
+					throw new Error(
+						`${name} has reported, but works on in ${at?.folder}: somebody wrote to it. Start this once it has ` +
+							`finished, ${else_}`,
+					);
+			}
+			cursor = page.next;
+		} while (cursor !== undefined);
+	}
+}
+
+/** Whether `conversation` works, or is about to. */
+const isBusy = async (tx: Tx, conversation: ConversationId) =>
+	(await tx.doc(LiveDoc, conversation)).run !== undefined || (await tx.doc(InboxDoc, conversation)).items.length > 0;
 
 /** How many reports led here, one after the other: 1 more than the consultation whose report is in this run. */
 async function roundOf(tx: Tx, asking: ConversationId): Promise<number> {
@@ -588,10 +667,13 @@ async function roundOf(tx: Tx, asking: ConversationId): Promise<number> {
 	return round;
 }
 
-/** Whether one of two folders is in the other. */
+/** Whether one of two folders, their links followed, is the other or in it. */
 function overlap(a: Location | null, b: Location | null): boolean {
 	if (a === null || b === null || a.machine !== b.machine) return false;
-	const [one, two] = [`${a.folder}/`, `${b.folder}/`];
+	const [one, two] = [a, b].map(({ folder }) => `${folder.replaceAll("\\", "/").replace(/\/$/, "")}/`) as [
+		string,
+		string,
+	];
 	return one.startsWith(two) || two.startsWith(one);
 }
 

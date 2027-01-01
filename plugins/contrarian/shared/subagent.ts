@@ -18,8 +18,6 @@ import {
 	type Static,
 	str,
 	union,
-	until,
-	withCancel,
 } from "@earendil-works/pi-roam/v1";
 import { type ConversationKey, conversationKey, type Location, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { BUILT_IN_PROVIDERS } from "@earendil-works/pi-roam/v1/providers";
@@ -29,6 +27,7 @@ import {
 	defineExtension,
 	namespacesOf,
 	section,
+	type TaskId,
 	type ToolExecutionApi,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
@@ -39,7 +38,6 @@ import {
 	type KnownSettings,
 	SessionHarness,
 	SessionSettings,
-	type SessionSettings as Settings,
 	switchedTools,
 	switchesTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
@@ -51,6 +49,7 @@ import {
 	consultationName,
 	consultationTasks,
 	isAdviser,
+	isUnderWay,
 	known,
 	type Sources,
 } from "./consultation.ts";
@@ -210,15 +209,16 @@ function startTool(
 						: await picked(role.models, api, context);
 			if (attempts.length === 0) throw new Error("No model is available.");
 			const mine = (await open.location(asking, context)) ?? null;
-			const location =
+			const asked =
 				folder === undefined
 					? mine
 					: ((await chord((ctx) => placeOf(open.objects!.here, { folder }, mine, ctx), context))
 							.location as Location);
+			const location = role.writes === true && asked !== null ? await real(asked, api, context) : asked;
 			const about = title ?? firstWords(task);
 			const { consultation, adviser } = await api.commit(async (tx) => {
 				const wanted = { title: role.title, task, writes: role.writes === true, location };
-				const round = await admitted(tx, role.plugin, api.conversationId, wanted);
+				const round = await admitted(tx, role.plugin, api.conversationId, wanted, await known(sources, context));
 				const consultation = await tx.createTask(
 					Consultation,
 					{
@@ -237,7 +237,7 @@ function startTool(
 				const { id } = await tx.createConversation({ ownership: { kind: "task", taskId: consultation } });
 				return { consultation, adviser: conversationKey(id) };
 			}, context);
-			const name = await listed(adviser, sources, api.waitForTask(consultation, context), context);
+			const name = await started(consultation, adviser, sources, api, context);
 			if (wait !== true && name !== undefined)
 				return answered({
 					started: true as const,
@@ -254,24 +254,34 @@ function startTool(
 	});
 }
 
-/** The name the session lists `adviser` by, once it does; nothing when the consultation `ends` before. */
-async function listed(
+/**
+ * `location` with links followed, before it is compared with where others write: Pi Roam follows them only when it
+ * registers the subagent, and one folder under two names would get two writers.
+ */
+async function real(location: Location, { env }: ToolExecutionApi, context: Context): Promise<Location> {
+	const found = await env?.canonicalPath(location.folder, context);
+	if (found?.ok !== true)
+		throw new Error(`The folder ${location.folder} can't be read${found ? `: ${found.error.message}` : ""}.`);
+	// Cast: a full path, as the machine itself says it.
+	return { ...location, folder: found.value as Location["folder"] };
+}
+
+/**
+ * The name the session lists `adviser` by, once it has its task, so that a stop right after the call finds it at work;
+ * nothing when it couldn't be started.
+ */
+async function started(
+	consultation: TaskId,
 	adviser: ConversationKey,
-	{ settings }: Sources,
-	ends: Promise<unknown>,
+	sources: Sources,
+	api: ToolExecutionApi,
 	context: Context,
 ): Promise<string | undefined> {
-	const watching = withCancel(context);
-	const nameIn = (now: Awaited<ReturnType<typeof until<Settings | undefined | null>>>) =>
-		now?.known === true ? now.conversations.get(adviser)?.name : undefined;
-	try {
-		return await Promise.race([
-			until(settings, (now) => nameIn(now) !== undefined, watching.context).then(nameIn),
-			ends.then(() => nameIn(settings.value)),
-		]);
-	} finally {
-		watching.cancel();
+	while (!(await api.commit((tx) => isUnderWay(tx, consultation), context))) {
+		context.abortSignal?.throwIfAborted();
+		await new Promise((resolve) => setTimeout(resolve, 50));
 	}
+	return (await known(sources, context)).conversations.get(adviser)?.name;
 }
 
 /** The first words of a task, where the asking agent gave no title. */
