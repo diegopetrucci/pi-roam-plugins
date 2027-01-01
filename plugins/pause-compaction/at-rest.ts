@@ -3,32 +3,39 @@
 
 import type { Context } from "@earendil-works/pi-roam/v1";
 import { conversationId, conversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { type ConversationId, type Harness, InboxDoc, LiveDoc } from "@earendil-works/pi-roam/v1/worker";
+import { type ConversationId, type Harness, InboxDoc, LiveDoc, type TaskId } from "@earendil-works/pi-roam/v1/worker";
 import type { SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
 
 export async function atRest(
 	harness: Harness,
 	conversation: ConversationId,
 	settings: SessionSettings | undefined | null,
+	/** A compaction that doesn't count: the one that asks. */
+	own: TaskId | undefined,
 	context: Context,
 ): Promise<boolean> {
 	if (!settings?.known || settings.ended) return false;
-	const own = settings.conversations.get(conversationKey(conversation));
-	if (own?.archived || (await working(harness, conversation, context))) return false;
+	if (settings.conversations.get(conversationKey(conversation))?.archived) return false;
+	if (await working(harness, conversation, own, context)) return false;
 	for (const [key, { name, archived }] of settings.conversations) {
 		if (name === undefined || archived) continue;
 		const subagent = conversationId(key);
-		if (!(await working(harness, subagent, context))) continue;
+		if (!(await working(harness, subagent, undefined, context))) continue;
 		const record = await harness.commit((tx) => tx.conversation(subagent), context);
 		if (record?.owner?.conversationId === conversation) return false;
 	}
 	return !(await openQuestion(harness, conversation, context));
 }
 
-/** Whether a run or a compaction of `conversation` is under way, or an input waits for one. */
-async function working(harness: Harness, conversation: ConversationId, context: Context): Promise<boolean> {
+/** Whether a run or a compaction of `conversation` other than `own` is under way, or an input waits for one. */
+async function working(
+	harness: Harness,
+	conversation: ConversationId,
+	own: TaskId | undefined,
+	context: Context,
+): Promise<boolean> {
 	const live = await harness.snapshot(LiveDoc, conversation, context);
-	if (live?.run !== undefined || live?.compactions !== undefined) return true;
+	if (live?.run !== undefined || live?.compactions?.some(({ taskId }) => taskId !== own)) return true;
 	return ((await harness.snapshot(InboxDoc, conversation, context))?.items.length ?? 0) > 0;
 }
 

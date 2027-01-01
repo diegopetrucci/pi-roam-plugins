@@ -43,7 +43,7 @@ describe("the settings", () => {
 		await n.holding(AGENT, place, settings, async (held, ctx) => {
 			assert.equal(held.change, undefined);
 			assert.equal(held.reset, undefined);
-			await held.count!({ compactions: 1 }, ctx);
+			await held.count!({ period: 0, compactions: 1 }, ctx);
 		});
 		assert.ok(!(await n.granted(AGENT, place, settings)).includes("edit"));
 		await n.host.root(
@@ -60,18 +60,26 @@ describe("the settings", () => {
 describe("the tally", () => {
 	it("adds up what agents count, and a person starts it anew", async () => {
 		await n.holding(AGENT, place, settings, async (held, ctx) => {
-			await held.count!({ compactions: 1, tokens: 300_000, spent: 0.25 }, ctx);
-			await held.count!({ wentOn: 1, saved: 1.5 }, ctx);
-			await held.count!({ compactions: 1, tokens: 200_000, spent: 0.25, searches: 2 }, ctx);
+			await held.count!({ period: 0, compactions: 1, tokens: 300_000, spent: 0.25 }, ctx);
+			await held.count!({ period: 0, wentOn: 1, saved: 1.5 }, ctx);
+			await held.count!({ period: 0, compactions: 1, tokens: 200_000, spent: 0.25, searches: 2 }, ctx);
 			const { since, ...sum } = held.tally!.value;
 			assert.ok(since > 0);
-			assert.deepEqual(sum, { compactions: 2, tokens: 500_000, spent: 0.5, wentOn: 1, saved: 1.5, searches: 2 });
+			const expected = { compactions: 2, tokens: 500_000, spent: 0.5, wentOn: 1, saved: 1.5, searches: 2 };
+			assert.deepEqual(sum, { ...expected, failed: 0, period: 0 });
 		});
 		const diego = await n.person("Diego", place);
 		await n.holding(diego, place, settings, async (held, ctx) => {
 			await held.reset!({}, ctx);
-			assert.deepEqual(held.tally!.value, NO_TALLY);
+			assert.deepEqual(held.tally!.value, { ...NO_TALLY, period: 1 });
 			assert.equal(held.count, undefined);
+		});
+		await n.holding(AGENT, place, settings, async (held, ctx) => {
+			// A conversation compacted before the reset goes on.
+			await held.count!({ period: 0, wentOn: 1, saved: 1.5 }, ctx);
+			assert.deepEqual(held.tally!.value, { ...NO_TALLY, period: 1 });
+			await held.count!({ period: 1, compactions: 1 }, ctx);
+			assert.equal(held.tally!.value.compactions, 1);
 		});
 	});
 });

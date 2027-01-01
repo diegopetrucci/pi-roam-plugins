@@ -23,7 +23,9 @@ const TALLY = {
 	/** Compactions made, and the tokens those conversations had before. */
 	compactions: int({ min: 0 }),
 	tokens: int({ min: 0 }),
-	/** What their summaries cost. */
+	/** Tries that gave no summary, so that nothing was compacted. */
+	failed: int({ min: 0 }),
+	/** What the summaries cost, those of failed tries too. */
 	spent: num({ min: 0 }),
 	/** Compacted conversations that went on, and what their next message cost less than without (below 0: more). */
 	wentOn: int({ min: 0 }),
@@ -32,16 +34,31 @@ const TALLY = {
 	searches: int({ min: 0 }),
 };
 
-/** `since`: when the counting began, in milliseconds since the epoch; 0 before the first compaction. */
-export const Tally = obj({ ...TALLY, since: num() });
+/**
+ * `since`: when the counting began, in milliseconds since the epoch; 0 before the first count. `period`: how often it
+ * was reset.
+ */
+export const Tally = obj({ ...TALLY, since: num(), period: int({ min: 0 }) });
 export type Tally = Static<typeof Tally>;
 
-export const NO_TALLY: Tally = { compactions: 0, tokens: 0, spent: 0, wentOn: 0, saved: 0, searches: 0, since: 0 };
+export const NO_TALLY: Tally = {
+	compactions: 0,
+	tokens: 0,
+	failed: 0,
+	spent: 0,
+	wentOn: 0,
+	saved: 0,
+	searches: 0,
+	since: 0,
+	period: 0,
+};
 
-/** What to add to the tally. */
+/** What to add to the tally, if it still counts the `period` this belongs to: a reset leaves the past out for good. */
 export const Counted = obj({
+	period: int({ min: 0 }),
 	compactions: opt(TALLY.compactions),
 	tokens: opt(TALLY.tokens),
+	failed: opt(TALLY.failed),
 	spent: opt(TALLY.spent),
 	wentOn: opt(TALLY.wentOn),
 	saved: opt(TALLY.saved),

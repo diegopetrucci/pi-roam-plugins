@@ -92,20 +92,21 @@ function TallyLines({
 	readonly pending: boolean;
 }) {
 	const { t } = useMessages(messages);
-	const { compactions, tokens, wentOn, saved, spent, searches, since } = tally;
-	if (compactions === 0) return <RowNote>{t("noTally")}</RowNote>;
+	const { compactions, tokens, failed, wentOn, saved, spent, searches, since } = tally;
+	if (compactions === 0 && failed === 0) return <RowNote>{t("noTally")}</RowNote>;
 	const day = new Date(since).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 	return (
 		<>
 			<RowNote>
-				{t("tally", compactions, day, tokens)} {t("tallyWentOn", wentOn, compactions)}
+				{t("tally", compactions, day, tokens)} {compactions > 0 && t("tallyWentOn", wentOn, compactions)}
 			</RowNote>
+			{failed > 0 && <RowNote>{t("tallyFailed", failed)}</RowNote>}
 			{spent > 0 && (
 				<RowNote>
 					{t("tallyMoney", saved, spent)} {t("tallyPrices")}
 				</RowNote>
 			)}
-			<RowNote>{t("tallySearches", searches)}</RowNote>
+			{compactions > 0 && <RowNote>{t("tallySearches", searches)}</RowNote>}
 			{onReset && (
 				<Stack align="start">
 					<Button hierarchy="secondary" onClick={onReset} pending={pending}>

@@ -113,6 +113,8 @@ export async function realSession({ answer, settings, model = "minute", plugins 
 				context,
 				{ principal: me },
 			),
+		/** Starts the count anew, as a person does on the settings' page. */
+		reset: () => withSettings((kind, ctx) => kind.reset!({}, ctx)),
 		tally: () => withSettings(async (kind) => kind.tally!.value),
 		/** The main conversation's entries, oldest first. */
 		entries: () =>

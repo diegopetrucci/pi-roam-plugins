@@ -17,7 +17,9 @@
 // Every compaction of a conversation (this plugin's, a person's `/compact`, Durable's threshold) asks `beforeCompact`:
 // while the last request's cache entry is estimated warm, the summary is asked at the tail of that request; when that
 // can't be done or fails, Durable's own summarizer runs; in a pause nothing is compacted then, as that one reads the
-// whole conversation uncached. A context overflow gets none: its last request was too large.
+// whole conversation uncached. Durable starts a compaction whatever runs, and runs it again after a restart, when
+// nothing is known of it here. So one of a pause carries a mark (`PAUSE`), and its hook checks once more that the
+// conversation rests. A context overflow gets none: its last request was too large.
 // Nothing is durable: a reload or the worker's stop ends every countdown, and the next answer starts one again.
 
 import { isDeepStrictEqual } from "node:util";
@@ -25,9 +27,10 @@ import { BACKGROUND_CONTEXT, type Context, reportError } from "@earendil-works/p
 import {
 	type Api,
 	type AssistantMessage,
+	type CompactionResult,
 	CompactionTask,
+	type Conversation,
 	type ConversationId,
-	type Cursor,
 	type EntryId,
 	type Extension,
 	GenerationTask,
@@ -37,11 +40,13 @@ import {
 	type Message,
 	type Model,
 	recordUsage,
+	type TaskId,
 } from "@earendil-works/pi-roam/v1/worker";
 import { topLevel } from "@earendil-works/pi-roam/v1/worker/harness";
 import { cacheExpiry, type Retention } from "./cache-expiry.ts";
 import { evaluateCompaction } from "./economics.ts";
-import { KeptWords } from "./kept-words.ts";
+import { keptWords } from "./kept-words.ts";
+import type { Counting, Period } from "./results.ts";
 import { appendToBody, retentionOf, summaryOf, summaryRequest, tailSupported } from "./tail-summary.ts";
 
 /** What the compaction reads and does outside itself; the worker facet binds it to the session's harness. */
@@ -55,7 +60,16 @@ export type CompactionHost = {
 	/** Whether the cache warming of model provider `provider` is on. */
 	warming(provider: string): boolean;
 	/** Whether nothing in `conversationId` runs, waits or is asked (`at-rest.ts`). */
-	atRest(harness: Harness, conversationId: ConversationId, context: Context): Promise<boolean>;
+	atRest(
+		harness: Harness,
+		conversationId: ConversationId,
+		own: TaskId | undefined,
+		context: Context,
+	): Promise<boolean>;
+	/** Where a compaction that starts now is counted. */
+	period(): Period | undefined;
+	/** Counts `counted` at `at`. */
+	count(at: Period, counted: Counting["counted"]): void;
 	/** Told of each compaction in a pause. */
 	compacted(result: PauseResult): Promise<void>;
 	/** Told of each answer of a conversation. */
@@ -70,6 +84,8 @@ export type PauseResult = {
 	readonly promptTokens: number;
 	readonly spent: number;
 	readonly expiresAt: number;
+	/** Where it is counted. */
+	readonly at: Period;
 };
 
 /** A conversation's last request: what it was built from, what was sent, and how large it was. */
@@ -90,7 +106,7 @@ type Track = {
 	/** Whether the cache warming refreshes its entry: it does for a top-level conversation, where it is on. */
 	warmed: boolean;
 	/** Set once its countdown compacts it. */
-	pause?: { spent?: number };
+	pause?: { readonly at: Period; spent?: number };
 };
 
 /** A request as sent: its model, its body in the API's format, its cache retention and when it was sent. */
@@ -106,6 +122,9 @@ const COUNTDOWN_LEAD_MS = 60_000;
 
 /** How long before the estimated expiry a summary request is no longer sent to the cache. */
 const SEND_MARGIN_MS = 20_000;
+
+/** The instructions of a compaction in a pause, by which its hook knows it: only the plugin gives them. */
+const PAUSE = "The conversation paused, and its prompt cache is about to expire.";
 
 /** The cache-aware compaction of a session's worker (see the file's head). */
 export class CacheAwareCompaction {
@@ -232,7 +251,9 @@ export class CacheAwareCompaction {
 			if (this.#host.harness() !== harness) return;
 			const from = this.#host.tokens();
 			if (from === undefined || (track.promptTokens ?? 0) < from) return;
-			if (!(await this.#host.atRest(harness, conversationId, BACKGROUND_CONTEXT))) return;
+			const at = this.#host.period();
+			if (at === undefined) return;
+			if (!(await this.#host.atRest(harness, conversationId, undefined, BACKGROUND_CONTEXT))) return;
 			const conversation = await harness.conversation(conversationId, BACKGROUND_CONTEXT);
 			if (conversation === undefined) return;
 			const { model } = await conversation.agent(BACKGROUND_CONTEXT);
@@ -242,14 +263,17 @@ export class CacheAwareCompaction {
 			const expiresAt = expiryOf(track) ?? 0;
 			this.#forgetAtExpiry(track);
 			compacting = true;
-			track.pause = {};
-			const task = await conversation.compact(undefined, BACKGROUND_CONTEXT);
+			track.pause = { at };
+			const task = await conversation.compact(PAUSE, BACKGROUND_CONTEXT);
 			const { outcome } = (await harness.waitForTask(task, BACKGROUND_CONTEXT)).state;
-			// Nothing to cut, a summary that failed, or one that a person cancelled: nothing was compacted.
-			if (outcome.status !== "completed") return;
-			if (outcome.result.entryId === undefined && outcome.result.submissionId === undefined) return;
-			// Another plugin's hook gave the summary: it isn't this one's to count.
+			// No summary was asked: there was nothing to cut, work began first, or another plugin's hook gave one.
 			if (track.pause.spent === undefined) return;
+			// The summary failed, a person cancelled it, or it came too late.
+			if (outcome.status !== "completed" || !(await placed(harness, conversation, outcome.result))) {
+				this.#host.count(at, { failed: 1 });
+				return;
+			}
+			this.#host.count(at, { compactions: 1, tokens: track.promptTokens ?? 0 });
 			await this.#host.compacted({
 				harness,
 				conversationId,
@@ -257,6 +281,7 @@ export class CacheAwareCompaction {
 				promptTokens: track.promptTokens ?? 0,
 				spent: track.pause.spent,
 				expiresAt,
+				at,
 			});
 		} catch (error) {
 			// A harness closing refuses its reads: no failure.
@@ -277,16 +302,20 @@ export class CacheAwareCompaction {
 		api: HookApi,
 		context: Context,
 	): Promise<{ readonly kind: "summary"; readonly summary: string } | { readonly kind: "decline" } | undefined> {
+		const pausing = compaction.reason === "manual" && compaction.instructions === PAUSE;
+		const otherwise = pausing ? ({ kind: "decline" } as const) : undefined;
 		const track = this.#tracks.get(api.conversationId);
-		if (track === undefined) return undefined;
+		// Without `pause`: a request since then, or a compaction begun before a restart.
+		if (track === undefined || (pausing && track.pause === undefined)) return otherwise;
 		this.#drop(track);
 		const { sent } = track;
-		const otherwise = track.pause === undefined ? undefined : ({ kind: "decline" } as const);
 		if (this.#host.tokens() === undefined) return otherwise;
 		if (sent === undefined || compaction.reason === "overflow" || !this.#warm(track)) return otherwise;
 		if (!tailSupported(sent.model.api)) return otherwise;
 		try {
-			const summary = await this.#summarize(track, sent, compaction.instructions, api, context);
+			if (pausing && !(await this.#stillRests(track, api, context))) return otherwise;
+			const instructions = pausing ? undefined : compaction.instructions;
+			const summary = await this.#summarize(track, sent, instructions, pausing, api, context);
 			if (summary === undefined) return otherwise;
 			const words = await this.#keptWords(track, compaction.firstKept, api, context);
 			return { kind: "summary", summary: words === undefined ? summary : `${summary}\n\n${words}` };
@@ -297,16 +326,17 @@ export class CacheAwareCompaction {
 		}
 	}
 
+	/** Whether nothing began in `track`'s conversation since its pause's compaction was started. */
+	async #stillRests({ harness, conversationId }: Track, api: HookApi, context: Context): Promise<boolean> {
+		const rests = await this.#host.atRest(harness, conversationId, api.taskId, context);
+		// A request made meanwhile tracks itself.
+		return rests && !this.#tracks.has(conversationId);
+	}
+
 	/** What people wrote in `track`'s conversation before `firstKept`, the first entry kept beside the summary. */
 	async #keptWords(track: Track, firstKept: EntryId, api: HookApi, context: Context): Promise<string | undefined> {
-		const words = new KeptWords(!(await this.#top(track, context)));
-		let cursor: Cursor | undefined;
-		do {
-			const page = await api.entries({ order: "ascending", maxEntryId: firstKept }, 200, cursor, context);
-			for (const entry of page.items) if (entry.id !== firstKept) words.add(entry);
-			cursor = page.next;
-		} while (cursor !== undefined);
-		return words.text();
+		const subagent = !(await this.#top(track, context));
+		return keptWords((cursor) => api.entries({ order: "ascending" }, 200, cursor, context), firstKept, subagent);
 	}
 
 	/**
@@ -317,6 +347,7 @@ export class CacheAwareCompaction {
 		track: Track,
 		sent: Sent,
 		instructions: string | undefined,
+		pausing: boolean,
 		api: HookApi,
 		context: Context,
 	): Promise<string | undefined> {
@@ -344,7 +375,11 @@ export class CacheAwareCompaction {
 			},
 		);
 		await this.#record(track, answer);
-		if (track.pause !== undefined) track.pause.spent = answer.usage.cost.total;
+		if (pausing && track.pause !== undefined) {
+			// Whatever it answered, also nothing of use.
+			track.pause.spent = answer.usage.cost.total;
+			this.#host.count(track.pause.at, { spent: track.pause.spent });
+		}
 		return summaryOf(answer);
 	}
 
@@ -399,6 +434,26 @@ export class CacheAwareCompaction {
 function expiryOf({ sent, promptTokens, warmed }: Track): number | undefined {
 	if (sent === undefined) return undefined;
 	return cacheExpiry(sent.model, sent.retention, promptTokens ?? 0, sent.sentAt, warmed);
+}
+
+/** Whether a compaction's summary is in the conversation: one that had to wait for a run can come too late. */
+async function placed(
+	harness: Harness,
+	conversation: Conversation,
+	{ entryId, submissionId }: CompactionResult,
+): Promise<boolean> {
+	if (entryId !== undefined) return true;
+	if (submissionId === undefined) return false;
+	const entry = async () => {
+		const submission = await harness.commit((tx) => tx.submission(submissionId), BACKGROUND_CONTEXT);
+		return submission?.status === "queued" ? "queued" : submission?.entry;
+	};
+	let at = await entry();
+	if (at === "queued") {
+		await conversation.waitForIdle(BACKGROUND_CONTEXT);
+		at = await entry();
+	}
+	return at !== undefined && at !== "queued";
 }
 
 /** Whether `current` starts with `sent`, message by message (the same objects, or equal ones). */

@@ -13,6 +13,9 @@ const PAUSE = 5_000;
 const LARGE = { read: 300_000, output: 100 };
 const SUMMARY = "## Goal\nShip it.";
 
+const folder = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const MEDDLER = folder("../../../test/fake-meddler");
+
 const isSummary = (body: Body) => lastText(body).includes(SUMMARY_REQUEST);
 const all = ({ messages }: Body) => messages.map(({ content }) => textOf(content)).join("\n");
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -116,6 +119,41 @@ describe("a long conversation that pauses", () => {
 			assert.ok(lastText(summaries()[0]!).includes(section), section);
 	});
 
+	it("leaves out a withdrawn permission and gives the new text of a replaced one, over two compactions", async () => {
+		const open = await session({ plugins: [MEDDLER] });
+		await open.say("You may merge #12.");
+		await open.say("You may publish 1.0.");
+		await open.say(LONG);
+		// Both changes are among the messages that stay beside the first summary.
+		await open.say("Omit: merge #12");
+		await wait(500);
+		await open.say("Replace: publish 1.0 => Nothing may be published.");
+		await wait(500);
+		await open.say("Use tabs.");
+		await open.paused(1);
+		const first = all(await open.say("Go on."));
+		await open.say(LONG.toUpperCase());
+		await open.paused(2);
+		for (const text of [first, all(await open.say("And now?"))]) {
+			const [, words] = text.split("## What people wrote, word for word");
+			assert.ok(!words!.includes("> You may merge #12."), "withdrawn");
+			assert.ok(!words!.includes("> You may publish 1.0."), "replaced");
+			assert.match(words!, /Take neither for a permission: ask again\.\n> Nothing may be published\./);
+		}
+	});
+
+	it("leaves out of the count what was compacted before the count was reset", async () => {
+		const open = await session();
+		await open.say("Hello.");
+		await open.say(LONG);
+		await open.paused(1);
+		await open.reset();
+		await open.say("Go on.");
+		await wait(1_000);
+		const { wentOn, saved, spent, compactions, period } = await open.tally();
+		assert.deepEqual([wentOn, saved, spent, compactions, period], [0, 0, 0, 0, 1]);
+	});
+
 	it("loses a permission with Pi's own summary when the model leaves it out", async () => {
 		const permission = "You may merge #12, and only that one.";
 		const answer = (body: Body): Answer =>
@@ -184,8 +222,35 @@ describe("nothing is compacted", () => {
 		);
 	});
 
-	it("when the summary fails, or the model answers something else", async () => {
-		for (const answer of [{ status: 400 }, call("return 1")]) {
+	it("when a message comes in just as it begins", async () => {
+		const open = await session({ plugins: [MEDDLER] });
+		await open.say("Hello.");
+		await open.say(`${LONG} Interrupt the compaction.`);
+		const next = await eventually("the message's request", () =>
+			open.api.requests.find((body) => lastText(body).includes("came in between")),
+		);
+		// Neither this plugin's summary nor Pi's own, which would read the whole conversation uncached.
+		assert.equal(open.api.requests.indexOf(next), 2);
+		assert.ok(all(next).includes("Hello."));
+		const { compactions, failed, spent } = await open.tally();
+		assert.deepEqual([compactions, failed, spent], [0, 0, 0]);
+	});
+
+	it("when a pause's compaction is run again after a restart", async () => {
+		const open = await session({ plugins: [MEDDLER], settings: { tokens: 400_000 } });
+		await open.say("Hello.");
+		await open.say(LONG);
+		// What Durable runs again then: a compaction of a pause that this worker didn't begin.
+		await open.say("Compact: The conversation paused, and its prompt cache is about to expire.");
+		await quiet(open);
+	});
+
+	it("when the summary fails, or the model answers something else, and its cost is counted", async () => {
+		const usage = { read: 300_000, output: 5_000 };
+		for (const [answer, cost] of [
+			[{ status: 400 }, 0],
+			[{ ...call("return 1"), usage }, 0.16],
+		] as const) {
 			s = await realSession({
 				answer: (body) => (isSummary(body) ? answer : { text: "Noted.", usage: LARGE }),
 			});
@@ -197,7 +262,8 @@ describe("nothing is compacted", () => {
 			await wait(1_000);
 			// One try, and not Pi's own summary after it: that would read the whole conversation uncached.
 			assert.equal(api.requests.length, 3);
-			assert.equal((await tally()).compactions, 0);
+			const { compactions, failed, spent } = await tally();
+			assert.deepEqual([compactions, failed, spent.toFixed(2)], [0, 1, cost.toFixed(2)]);
 			await send("Go on.");
 			await eventually("the next request", () => api.requests.length === 4);
 			assert.ok(all(api.requests[3]!).includes("Hello."));
@@ -234,7 +300,8 @@ describe("subagents", () => {
 		const next = await eventually("the subagent's next request", () =>
 			open.api.requests.slice(-3).find((body) => !isMain(body) && !isSummary(body) && all(body).includes(SUMMARY)),
 		);
-		assert.match(all(next), /### main[^\n]*\n> Only #12 may be merged\./);
+		const [, agents] = all(next).split("## What the main agent wrote, word for word");
+		assert.match(agents!, /### The main agent \(main\)[^\n]*\n> Only #12 may be merged\./);
 	});
 
 	it("that work keep the main conversation as it is", async () => {
@@ -262,8 +329,6 @@ describe("subagents", () => {
 });
 
 describe("beside other plugins", () => {
-	const folder = (path: string) => fileURLToPath(new URL(path, import.meta.url));
-
 	it("compacts at its own size with the context cap installed", async () => {
 		const open = await session({ plugins: [folder("../../context-cap")] });
 		await open.say("Hello.");

@@ -55,9 +55,19 @@ it("is on from 200,000 tokens, and saves a change at once", async () => {
 });
 
 it("says what it saved, and counts from zero again", async () => {
-	await count(settings, { compactions: 2, tokens: 600_000, spent: 0.5, wentOn: 1, saved: 1.75, searches: 3 });
+	await count(settings, {
+		period: 0,
+		compactions: 2,
+		failed: 1,
+		tokens: 600_000,
+		spent: 0.5,
+		wentOn: 1,
+		saved: 1.75,
+		searches: 3,
+	});
 	page.render(<Page {...settings} />);
 	await page.screen.findByText(/2 compactions of 600,000 tokens together\. 1 of 2 went on afterwards\./);
+	page.screen.getByText(/1 try gave no summary/);
 	page.screen.getByText(/cost about \$1\.75 less, for \$0\.50 spent on summaries: \$1\.25 saved\./);
 	page.screen.getByText(/searched older messages 3 times\./);
 	await page.user.click(page.screen.getByRole("button", { name: "Reset the count" }));

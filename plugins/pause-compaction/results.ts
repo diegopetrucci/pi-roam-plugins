@@ -16,9 +16,15 @@ import { type Compacted, CompactedEntry, type Counted } from "./contract.ts";
 import { evaluateCompaction, promptCost } from "./economics.ts";
 import { pausePlugin } from "./plugin.ts";
 
+/** The counting a compaction belongs to: the settings in effect then, and their tally's period. */
+export type Period = { readonly thing: string; readonly period: number };
+
+/** What to count, and where. */
+export type Counting = { readonly at: Period; readonly counted: Omit<Counted, "period"> };
+
 type Pause = {
-	/** Set from the first compaction in a pause on. */
-	compacted?: boolean;
+	/** Set from the first compaction in a pause on: where the last one was counted. */
+	at?: Period;
 	/** The last one, until the conversation goes on. */
 	last?: { readonly tokens: number; readonly model: string; readonly expiresAt: number };
 };
@@ -35,22 +41,21 @@ const PauseDoc = defineDoc<Pause>({
 
 const nameOf = ({ provider, id }: Model<Api>) => `${provider}/${id}`;
 
-/** Tells people in the conversation, remembers what the saving is counted from, and answers what to count now. */
+/** Tells people in the conversation, and remembers what the saving is counted from. */
 export async function compacted(
-	{ harness, conversationId, model, promptTokens, spent, expiresAt }: PauseResult,
+	{ harness, conversationId, model, promptTokens, spent, expiresAt, at }: PauseResult,
 	context: Context,
-): Promise<Counted> {
+): Promise<void> {
 	const { priced, missCost, keptCost } = evaluateCompaction(model, promptTokens);
 	const data: Compacted = { tokens: promptTokens, ...(priced ? { spent, saves: missCost - keptCost } : {}) };
 	await harness.commit(async (tx) => {
 		const pause = await tx.doc(PauseDoc, conversationId);
-		pause.compacted = true;
+		pause.at = at;
 		pause.last = { tokens: promptTokens, model: nameOf(model), expiresAt };
 	}, context);
 	const conversation = await harness.conversation(conversationId, context);
 	// Nothing the model sees: placed at once, also when the conversation went on meanwhile.
 	await conversation?.submit({ type: "write", entry: { kind: CompactedEntry.kind, data } }, context);
-	return { compactions: 1, tokens: promptTokens, spent };
 }
 
 /** What to count when a conversation got an answer: the first after a compaction in a pause says what that saved. */
@@ -60,27 +65,27 @@ export async function wentOn(
 	model: Model<Api>,
 	{ usage }: AssistantMessage,
 	context: Context,
-): Promise<Counted | undefined> {
+): Promise<Counting | undefined> {
 	if ((await harness.snapshot(PauseDoc, conversationId, context))?.last === undefined) return undefined;
 	const last = await harness.commit(async (tx) => {
 		const pause = await tx.doc(PauseDoc, conversationId);
-		const { last } = pause;
-		if (last === undefined) return undefined;
+		const { last, at } = pause;
+		if (last === undefined || at === undefined) return undefined;
 		delete pause.last;
-		return { ...last };
+		return { ...last, at: { ...at } };
 	}, context);
 	if (last === undefined) return undefined;
 	const stillCached = Date.now() < last.expiresAt && last.model === nameOf(model);
 	const without = promptCost(model, last.tokens, stillCached);
 	const { input, cacheRead, cacheWrite } = usage.cost;
-	return { wentOn: 1, saved: without - (input + cacheRead + cacheWrite) };
+	return { at: last.at, counted: { wentOn: 1, saved: without - (input + cacheRead + cacheWrite) } };
 }
 
-/** Whether `conversationId` was ever compacted in a pause. */
-export async function wasCompacted(
+/** Where `conversationId`'s last compaction in a pause was counted; `undefined` if it had none. */
+export async function countedAt(
 	harness: Harness,
 	conversationId: ConversationId,
 	context: Context,
-): Promise<boolean> {
-	return (await harness.snapshot(PauseDoc, conversationId, context))?.compacted === true;
+): Promise<Period | undefined> {
+	return (await harness.snapshot(PauseDoc, conversationId, context))?.at;
 }

@@ -20,8 +20,12 @@ export const messages = pausePlugin.messages({
 		hidden: "Disabled here: conversations here and below aren't compacted in pauses.",
 		noTally: "Nothing was compacted in a pause yet.",
 		tally: (n: number, since: string, tokens: number) =>
-			`Since ${since}: ${n === 1 ? "1 compaction" : `${count(n)} compactions`} of ${count(tokens)} tokens together.`,
+			n === 0
+				? `Since ${since}: no compactions.`
+				: `Since ${since}: ${n === 1 ? "1 compaction" : `${count(n)} compactions`} of ${count(tokens)} tokens together.`,
 		tallyWentOn: (wentOn: number, n: number) => `${count(wentOn)} of ${count(n)} went on afterwards.`,
+		tallyFailed: (n: number) =>
+			`${n === 1 ? "1 try" : `${count(n)} tries`} gave no summary, and nothing was compacted then. What ${n === 1 ? "it" : "they"} cost counts as spent.`,
 		tallyMoney: (saved: number, spent: number) =>
 			`Their next messages cost about ${dollars(saved)} less, for ${dollars(spent)} spent on summaries: ${dollars(saved - spent)} saved. Every later message is cheaper too; that isn't counted.`,
 		tallySearches: (n: number) =>

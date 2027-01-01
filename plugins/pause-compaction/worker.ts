@@ -1,5 +1,5 @@
 // The cache-aware compaction on a session's worker (`cache-aware-compaction.ts`): Durable hooks in every conversation,
-// while the settings nearest to the session are on. An armed countdown keeps the worker alive; a harness closing or
+// doing nothing while the settings nearest to the session are off. An armed countdown keeps the worker alive; a harness closing or
 // replaced forgets what it tracked.
 
 import {
@@ -13,7 +13,6 @@ import {
 import type { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { hook, ToolTask, WorkerBusy } from "@earendil-works/pi-roam/v1/worker";
 import {
-	againWhen,
 	HarnessPlugins,
 	type HeldThing,
 	HeldThings,
@@ -23,9 +22,9 @@ import {
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { atRest } from "./at-rest.ts";
 import { CacheAwareCompaction } from "./cache-aware-compaction.ts";
-import { type Counted, SettingsKind } from "./contract.ts";
+import { SettingsKind } from "./contract.ts";
 import { pausePlugin } from "./plugin.ts";
-import { compacted, wasCompacted, wentOn } from "./results.ts";
+import { type Counting, compacted, countedAt, type Period, wentOn } from "./results.ts";
 
 /** The extension of the plugin this one is a fork of: with both installed, this one does nothing. */
 const ORIGINAL = "mitsuhiko.compaction.cache-aware";
@@ -43,10 +42,16 @@ export default defineFacet((host) => {
 		let nearest: HeldThing<typeof SettingsKind> | undefined;
 		const inEffect = () => (nearest === undefined ? undefined : withTicks(nearest.ref, "use"));
 		const open = () => (harness.value?.closing === false ? harness.value.durable : undefined);
-		const count = async (counted: Counted | undefined) => {
-			if (counted !== undefined) await inEffect()?.count(counted, BACKGROUND_CONTEXT);
+		const period = (): Period | undefined => {
+			const now = inEffect()?.tally.value;
+			return nearest && now && { thing: nearest.thing, period: now.period };
 		};
-		const counting = (work: Promise<Counted | undefined>) => {
+		const count = async (counting: Counting | undefined) => {
+			// Other settings apply by now: their tally doesn't count what it knows nothing of.
+			if (counting === undefined || counting.at.thing !== nearest?.thing) return;
+			await inEffect()?.count({ ...counting.counted, period: counting.at.period }, BACKGROUND_CONTEXT);
+		};
+		const counting = (work: Promise<Counting | undefined>) => {
 			work.then(count).catch((error: unknown) => {
 				// A harness closing refuses its reads: no failure.
 				if (open() !== undefined) reportError("pause-compaction: counting", error, BACKGROUND_CONTEXT);
@@ -68,8 +73,10 @@ export default defineFacet((host) => {
 				}
 				return true;
 			},
-			atRest: (durable, conversation, context) => atRest(durable, conversation, settings.value, context),
-			compacted: async (result) => count(await compacted(result, BACKGROUND_CONTEXT)),
+			atRest: (durable, conversation, own, context) => atRest(durable, conversation, settings.value, own, context),
+			period,
+			count: (at, counted) => counting(Promise.resolve({ at, counted })),
+			compacted: (result) => compacted(result, BACKGROUND_CONTEXT),
 			answered: (durable, conversation, model, message) =>
 				counting(wentOn(durable, conversation, model, message, BACKGROUND_CONTEXT)),
 		});
@@ -83,8 +90,8 @@ export default defineFacet((host) => {
 				const durable = open();
 				if (call.name !== SEARCH || durable === undefined) return undefined;
 				counting(
-					wasCompacted(durable, api.conversationId, BACKGROUND_CONTEXT).then((was) =>
-						was ? { searches: 1 } : undefined,
+					countedAt(durable, api.conversationId, BACKGROUND_CONTEXT).then(
+						(at) => at && { at, counted: { searches: 1 } },
 					),
 				);
 				return undefined;
@@ -93,12 +100,9 @@ export default defineFacet((host) => {
 		const hooks = [...(compaction.hooks ?? []), searches];
 		thingHarness(object, SettingsKind, (things) => {
 			nearest = things.at(-1);
-			const now = inEffect();
-			if (now === undefined) return {};
-			return {
-				...(now.settings.value.on ? { hooks } : {}),
-				again: againWhen([now.settings], ({ on }) => on),
-			};
+			// Also while they are off, when they do nothing: switched off after a pause began, they still have to keep Pi
+			// from summarizing it uncached.
+			return nearest === undefined ? {} : { hooks };
 		});
 	});
 });

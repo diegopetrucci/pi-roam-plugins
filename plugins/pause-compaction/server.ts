@@ -24,11 +24,12 @@ export default defineFacet((host) => {
 					return null;
 				},
 				reset: async (_args, ctx) => {
-					await tally.update(() => NO_TALLY, ctx);
+					await tally.update(({ period }) => ({ ...NO_TALLY, period: period + 1 }), ctx);
 					return null;
 				},
-				count: async (counted, ctx) => {
+				count: async ({ period, ...counted }, ctx) => {
 					await tally.update((now) => {
+						if (now.period !== period) return now;
 						const sum = { ...now, since: now.since === 0 ? epochNow() : now.since };
 						// Casts: the keys of a closed object with number fields.
 						for (const [key, by] of Object.entries(counted)) sum[key as keyof Tally] += by as number;
