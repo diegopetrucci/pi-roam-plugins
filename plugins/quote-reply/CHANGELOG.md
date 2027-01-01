@@ -2,6 +2,10 @@
 
 Notable user-facing changes to this package are listed here, newest first.
 
+## [0.1.1] - 2027-01-01
+
+- No changes to the plugin. Its README now shows a picture of it.
+
 ## [0.1.0] - 2026-12-31
 
 - First release. Select text in an answer and press **Reply**: the text goes to the end of your message as a quote, and you write your reply below it. Nothing is sent until you send it.
