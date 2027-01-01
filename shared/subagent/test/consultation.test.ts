@@ -1,8 +1,10 @@
 // How an adviser is started, reports and ends, on a session's worker with a model the test answers for. Oracle and
 // Developer stand for the four plugins, which share all of this.
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import {
 	cpSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
@@ -17,16 +19,17 @@ import { it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/pi-roam/v1";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
-import type { conversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { conversationId, type conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import {
 	builtInPlugin,
+	owner,
 	TEST_MODEL_PROVIDER,
 	testHarness,
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { type AssistantMessage, fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
+import { type AssistantMessage, fauxAssistantMessage, fauxToolCall, LiveDoc } from "@earendil-works/pi-roam/v1/worker";
 import { SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
 import { stopConversation } from "@earendil-works/pi-roam/v1/worker/sessions";
 
@@ -42,6 +45,7 @@ type Request = {
 	readonly last: string;
 	readonly all: string;
 };
+type Settled = Extract<SessionSettings, { known: true }>;
 type Reply = AssistantMessage | string;
 const script = (code: string) => fauxAssistantMessage([fauxToolCall("codemode", { code })], { stopReason: "toolUse" });
 
@@ -144,6 +148,25 @@ async function session(
 			assert(found, `no subagent ${name}`);
 			return { key: found[0], ...found[1] };
 		},
+		/** The subagent called `name`, once it is listed. */
+		listed: async (name: string) => {
+			const found = (now: Settled) => [...now.conversations].find(([, each]) => each.name === name);
+			const now = await until(
+				await h.host.registry(SessionSettings, context),
+				(value) => value?.known === true && found(value) !== undefined,
+				within(`${name} listed`, context),
+			);
+			return { key: found(now as Settled)![0] };
+		},
+		/** Waits until nothing of the conversation runs or is queued. */
+		idle: async (key: ReturnType<typeof conversationKey>) => {
+			const { durable } = await h.harness(context);
+			const end = Date.now() + 20_000;
+			while ((await durable.snapshot(LiveDoc, conversationId(key), context))?.run !== undefined) {
+				if (Date.now() > end) throw new Error("it never rests");
+				await new Promise((resolve) => setTimeout(resolve, 20));
+			}
+		},
 		archived: async (name: string) =>
 			until(
 				await h.host.registry(SessionSettings, context),
@@ -152,8 +175,36 @@ async function session(
 					[...now.conversations.values()].some((each) => each.name === name && each.archived === true),
 				within(`${name} put away`, context),
 			),
+		/** A person's message to a subagent. */
+		write: async (key: ReturnType<typeof conversationKey>, words: string) => {
+			const { person, name } = await owner(server, context);
+			await (await h.harness(context)).submit(
+				key,
+				{ text: words, requestId: randomUUID(), author: { kind: "person", person, name } as never },
+				context,
+			);
+		},
 		stop: async (key: ReturnType<typeof conversationKey>) => stopConversation(await h.harness(context), key, context),
 	};
+}
+
+/** A copy of the Oracle with `from` in `file` replaced: for what only chance brings about in the real one. */
+function patched(t: TestContext, file: string, ...changes: readonly string[]): string {
+	const folder = realpathSync(mkdtempSync(join(tmpdir(), "consultation-plugin-")));
+	t.after(() => rmSync(folder, { recursive: true, force: true }));
+	symlinkSync(fileURLToPath(new URL("../../../node_modules", import.meta.url)), join(folder, "node_modules"));
+	const copy = join(folder, "oracle");
+	cpSync(root("oracle"), copy, {
+		recursive: true,
+		filter: (from) => !/node_modules|\/test($|\/)/.test(from.slice(root("oracle").length - 1)),
+	});
+	let code = readFileSync(join(copy, file), "utf8");
+	for (let n = 0; n < changes.length; n += 2) {
+		assert(code.includes(changes[n]!), `${file} no longer has ${changes[n]}`);
+		code = code.replace(changes[n]!, changes[n + 1]!);
+	}
+	writeFileSync(join(copy, file), code);
+	return copy;
 }
 
 /** Resolved from outside. */
@@ -375,6 +426,8 @@ it("lets one developer at a time change the files of a folder, whatever name it 
 			join(other, "repo"),
 			join(other, "to-repo", "sub"),
 			join(other, "missing"),
+			// Where the disk takes both for one, as macOS does.
+			...(existsSync(join(other, "REPO")) ? [join(other, "REPO")] : []),
 		];
 		const calls = folders.map((folder, n) => ({ task: `Do ${n}`, folder }));
 		return script(
@@ -398,19 +451,11 @@ it("lets one developer at a time change the files of a folder, whatever name it 
 		busy(3, join(other, "repo")),
 	]);
 	assert.match(all[6]!, /missing can't be read/);
+	if (all.length > 7) assert.equal(all[7], busy(3, join(other, "repo")));
 });
 
 it("stops an adviser when its time is over, and says so", async (t) => {
-	const folder = realpathSync(mkdtempSync(join(tmpdir(), "consultation-plugin-")));
-	t.after(() => rmSync(folder, { recursive: true, force: true }));
-	symlinkSync(fileURLToPath(new URL("../../../node_modules", import.meta.url)), join(folder, "node_modules"));
-	const hasty = join(folder, "oracle");
-	cpSync(root("oracle"), hasty, {
-		recursive: true,
-		filter: (from) => !/node_modules|\/test($|\/)/.test(from.slice(root("oracle").length - 1)),
-	});
-	const worker = join(hasty, "worker.ts");
-	writeFileSync(worker, readFileSync(worker, "utf8").replace("minutes: 45", "minutes: 0.01"));
+	const hasty = patched(t, "worker.ts", "minutes: 45", "minutes: 0.01");
 	const s = await session(
 		t,
 		({ who, last }) => {
@@ -422,4 +467,124 @@ it("stops an adviser when its time is over, and says so", async (t) => {
 	await s.h.ask("Go", context);
 	assert.match(await s.seen("main", /gave no answer/), /outcome="failed".*had worked for its 0\.01 minutes/s);
 	await s.archived(LOCK);
+});
+
+it("keeps a folder to a developer that works on after its report, as somebody wrote to it", async (t) => {
+	const first = gate();
+	const second = gate();
+	const implement = (n: number) =>
+		script(`return await tools.developer__tools__implement({ task: "Do ${n}" }).catch((e) => "refused " + e)`);
+	const s = await session(t, async ({ who, last }) => {
+		if (who === "developer") {
+			await (last.includes("Do 1") ? first : last.includes("And this") ? second : gate()).opened;
+			return "Done.";
+		}
+		if (last.endsWith("\nGo")) return implement(1);
+		if (last.includes("report on")) return implement(2);
+		return last.includes("Try again") ? implement(3) : "Fine.";
+	});
+	await s.h.ask("Go", context);
+	await s.seen("developer", /Do 1/);
+	await s.write((await s.subagent("Developer: Do 1")).key, "And this too, please.");
+	first.open();
+	await s.seen("developer", /And this/);
+	assert.match(await s.seen("main", /refused/), /"Developer: Do 1" has reported, but works on in /);
+	second.open();
+	await s.idle((await s.subagent("Developer: Do 1")).key);
+	await s.h.ask("Try again", context);
+	await s.seen("developer", /Do 3/);
+});
+
+it("gives the task and its time to the next model when the first is gone before it began", async (t) => {
+	const s = await session(
+		t,
+		({ who, last }) => {
+			if (who === "oracle") return new Promise<never>(() => {});
+			return last.includes("Go") ? script(`return await ${ASK}({ task: "Is the lock needed?" })`) : "Fine.";
+		},
+		[
+			patched(
+				t,
+				"shared/consultation.ts",
+				"runtime.models.getModel(model.provider, model.model) === undefined",
+				"attempt === 0",
+				"(input.minutes * 60_000)",
+				"1_000",
+			),
+		],
+	);
+	await s.h.ask("Go", context);
+	assert.match(await s.seen("oracle", /./), /\nIs the lock needed\?$/);
+	assert.match(await s.seen("main", /gave no answer/), /had worked for its 45 minutes/);
+});
+
+it("reports it when the next model is refused, long after the call", async (t) => {
+	const thinking = gate();
+	const s = await session(
+		t,
+		async ({ who, last }) => {
+			if (who === "oracle") {
+				await thinking.opened;
+				return fauxAssistantMessage([], { stopReason: "error", errorMessage: "404 model not found" });
+			}
+			return last.includes("Go") ? script(`return await ${ASK}({ task: "Is the lock needed?" })`) : "Fine.";
+		},
+		[
+			patched(
+				t,
+				"shared/consultation.ts",
+				"agent.setModel({ conversation: key, model }",
+				'agent.setModel({ conversation: key, model: { ...model, model: "gone" as never } }',
+			),
+		],
+	);
+	await s.h.ask("Go", context);
+	assert.match(await s.seen("main", /"started"/), /Oracle/);
+	thinking.open();
+	assert.match(await s.seen("main", /gave no answer/), /outcome="failed".*can't be used: .*gone/s);
+	await s.archived(LOCK);
+});
+
+/** An Oracle that waits a second between its place in the list and its task. */
+const slow = (t: TestContext) =>
+	patched(
+		t,
+		"shared/consultation.ts",
+		"give: async ({ input, state }, runtime, context) => {",
+		"give: async ({ input, state }, runtime, context) => {\nawait new Promise((resolve) => setTimeout(resolve, 1000));",
+	);
+
+it("holds a person's stop that comes before the task reached it", async (t) => {
+	const s = await session(
+		t,
+		({ who, last }) => {
+			if (who === "oracle") return "Too late.";
+			return last.includes("Go") ? script(`return await ${ASK}({ task: "Is the lock needed?" })`) : "Fine.";
+		},
+		[slow(t)],
+	);
+	const turn = s.h.ask("Go", context);
+	await s.stop((await s.listed(LOCK)).key);
+	await turn;
+	assert.match(await s.seen("main", /gave no answer/), /outcome="stopped"/);
+	assert.equal(s.got("oracle", /./), false);
+});
+
+it("is at work once the call answers, so that the asking agent can stop it at once", async (t) => {
+	const s = await session(
+		t,
+		({ who, last }) => {
+			if (who === "oracle") return new Promise<never>(() => {});
+			return last.includes("Go")
+				? script(
+						`const { name } = await ${ASK}({ task: "Is the lock needed?" }); return await tools.pi__subagents__tools__stop({ name })`,
+					)
+				: "Fine.";
+		},
+		[slow(t)],
+	);
+	await s.h.ask("Go", context);
+	await s.archived(LOCK);
+	await s.h.ask("Anything new?", context);
+	assert.equal(s.got("main", /gave no answer|report on/), false);
 });
