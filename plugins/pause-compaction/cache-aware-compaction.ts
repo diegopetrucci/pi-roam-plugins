@@ -10,7 +10,8 @@
 // Each request of a conversation's generation is remembered (Durable's `beforeRequest` for the messages it is built
 // from, `beforeProviderRequest` for the body as sent, `afterResponse` for its size), replacing the one before. When a
 // conversation's run ends (`onRunEnd`), the countdown starts: it fires shortly before the cache entry is estimated to
-// expire (`cache-expiry.ts`) and compacts the conversation, if it is at rest then and still on the same model. The
+// expire (`cache-expiry.ts`) and compacts the conversation, if the cache is surely still there, by the clock and the
+// refreshes really made, the conversation at rest and still on the same model. The
 // conversation's next request ends the countdown, as does any compaction of it. An armed countdown keeps the worker
 // alive.
 //
@@ -41,9 +42,10 @@ import {
 	type Model,
 	recordUsage,
 	type TaskId,
+	UsageDoc,
 } from "@earendil-works/pi-roam/v1/worker";
 import { topLevel } from "@earendil-works/pi-roam/v1/worker/harness";
-import { cacheExpiry, type Retention } from "./cache-expiry.ts";
+import { cacheExpiry, promptOf, type Retention, refreshesMade, refreshesPlanned } from "./cache-expiry.ts";
 import { evaluateCompaction } from "./economics.ts";
 import { keptWords } from "./kept-words.ts";
 import type { Counting, Period } from "./results.ts";
@@ -103,8 +105,14 @@ type Track = {
 	timer?: ReturnType<typeof setTimeout>;
 	/** Whether `timer` is a countdown: counted as busy. */
 	armed: boolean;
-	/** Whether the cache warming refreshes its entry: it does for a top-level conversation, where it is on. */
-	warmed: boolean;
+	/** The request's prompt without its answer, which is what a refresh sends again. */
+	sentTokens: number;
+	/**
+	 * The refreshes cache warming is expected to send (none for a subagent, or where it is off), and the
+	 * prompt tokens the conversation's model had counted before them.
+	 */
+	refreshes: number;
+	before: number;
 	/** Set once its countdown compacts it. */
 	pause?: { readonly at: Period; spent?: number };
 };
@@ -182,7 +190,15 @@ export class CacheAwareCompaction {
 		if (before !== undefined) this.#drop(before);
 		const harness = this.#host.harness();
 		if (this.#closed || harness === undefined) return;
-		this.#tracks.set(conversationId, { conversationId, harness, messages, armed: false, warmed: false });
+		this.#tracks.set(conversationId, {
+			conversationId,
+			harness,
+			messages,
+			armed: false,
+			sentTokens: 0,
+			refreshes: 0,
+			before: 0,
+		});
 	}
 
 	/** The body of `conversationId`'s request, as sent with `model`; a retry's replaces the attempt's before. */
@@ -200,8 +216,8 @@ export class CacheAwareCompaction {
 			this.#drop(track);
 			return;
 		}
-		const { input, cacheRead, cacheWrite, output } = message.usage;
-		track.promptTokens = input + cacheRead + cacheWrite + output;
+		track.sentTokens = promptOf(message.usage);
+		track.promptTokens = track.sentTokens + message.usage.output;
 		if (track.sent !== undefined) this.#host.answered(track.harness, conversationId, track.sent.model, message);
 	}
 
@@ -216,7 +232,10 @@ export class CacheAwareCompaction {
 			return;
 		}
 		try {
-			track.warmed = (await this.#top(track, BACKGROUND_CONTEXT)) && this.#host.warming(sent.model.provider);
+			if ((await this.#top(track, BACKGROUND_CONTEXT)) && this.#host.warming(sent.model.provider)) {
+				track.before = await promptsSent(track, sent.model);
+				track.refreshes = refreshesPlanned(sent.model, sent.retention, track.sentTokens);
+			}
 		} catch (error) {
 			// A harness closing refuses its reads: that ends the track, no failure.
 			if (this.#host.harness() === track.harness)
@@ -226,7 +245,7 @@ export class CacheAwareCompaction {
 		}
 		if (!this.#current(track)) return;
 		const from = this.#host.tokens();
-		const expiry = expiryOf(track);
+		const expiry = expiryOf(track, track.refreshes);
 		const worth = from !== undefined && promptTokens >= from && evaluateCompaction(sent.model, promptTokens).worth;
 		if (!worth || expiry === undefined || !tailSupported(sent.model.api)) {
 			this.#forgetAtExpiry(track);
@@ -247,7 +266,8 @@ export class CacheAwareCompaction {
 		const { conversationId, harness, sent } = track;
 		let compacting = false;
 		try {
-			if (!this.#current(track) || sent === undefined || !this.#warm(track)) return;
+			const expiresAt = await provenExpiry(track);
+			if (!this.#current(track) || sent === undefined || !warm(expiresAt)) return;
 			if (this.#host.harness() !== harness) return;
 			const from = this.#host.tokens();
 			if (from === undefined || (track.promptTokens ?? 0) < from) return;
@@ -260,7 +280,6 @@ export class CacheAwareCompaction {
 			if (model?.provider !== sent.model.provider || model.modelId !== sent.model.id) return;
 			// A request that started meanwhile replaced the track: the conversation isn't idle.
 			if (!this.#current(track)) return;
-			const expiresAt = expiryOf(track) ?? 0;
 			this.#forgetAtExpiry(track);
 			compacting = true;
 			track.pause = { at };
@@ -310,9 +329,9 @@ export class CacheAwareCompaction {
 		this.#drop(track);
 		const { sent } = track;
 		if (this.#host.tokens() === undefined) return otherwise;
-		if (sent === undefined || compaction.reason === "overflow" || !this.#warm(track)) return otherwise;
-		if (!tailSupported(sent.model.api)) return otherwise;
+		if (sent === undefined || compaction.reason === "overflow" || !tailSupported(sent.model.api)) return otherwise;
 		try {
+			if (!warm(await provenExpiry(track))) return otherwise;
 			if (pausing && !(await this.#stillRests(track, api, context))) return otherwise;
 			const instructions = pausing ? undefined : compaction.instructions;
 			const summary = await this.#summarize(track, sent, instructions, pausing, api, context);
@@ -396,11 +415,6 @@ export class CacheAwareCompaction {
 		}
 	}
 
-	/** Whether `track`'s request's cache entry is estimated warm long enough for a summary request now. */
-	#warm(track: Track): boolean {
-		return track.sent !== undefined && Date.now() + SEND_MARGIN_MS < (expiryOf(track) ?? 0);
-	}
-
 	/** Ends `track`'s countdown, if armed, and forgets it once its cache entry expired. */
 	#forgetAtExpiry(track: Track): void {
 		clearTimeout(track.timer);
@@ -408,7 +422,10 @@ export class CacheAwareCompaction {
 			track.armed = false;
 			this.#host.busy(-1);
 		}
-		track.timer = setTimeout(() => this.#drop(track), Math.max(0, (expiryOf(track) ?? 0) - Date.now()));
+		track.timer = setTimeout(
+			() => this.#drop(track),
+			Math.max(0, (expiryOf(track, track.refreshes) ?? 0) - Date.now()),
+		);
 	}
 
 	/** Whether `track`'s conversation is top-level: no agent's subagent. */
@@ -430,10 +447,29 @@ export class CacheAwareCompaction {
 	}
 }
 
-/** When `track`'s request's cache entry is estimated to expire (`undefined`: not sent yet, or nobody knows). */
-function expiryOf({ sent, promptTokens, warmed }: Track): number | undefined {
-	if (sent === undefined) return undefined;
-	return cacheExpiry(sent.model, sent.retention, promptTokens ?? 0, sent.sentAt, warmed);
+/** When `track`'s request's cache entry expires after `refreshes` (`undefined`: not sent yet, or nobody knows). */
+function expiryOf({ sent }: Track, refreshes: number): number | undefined {
+	return sent === undefined ? undefined : cacheExpiry(sent.model, sent.retention, sent.sentAt, refreshes);
+}
+
+/** Until when `track`'s request's cache entry lives for sure, by the refreshes that were really made; 0 for none. */
+async function provenExpiry(track: Track): Promise<number> {
+	const { sent, refreshes, sentTokens, before } = track;
+	if (sent === undefined) return 0;
+	const made = refreshes === 0 ? 0 : refreshesMade(sentTokens, before, await promptsSent(track, sent.model));
+	return expiryOf(track, Math.min(made, refreshes)) ?? 0;
+}
+
+/** Whether a summary request sent now, by the clock, still finds a cache entry that lives until `expiresAt`. */
+function warm(expiresAt: number): boolean {
+	return Date.now() + SEND_MARGIN_MS < expiresAt;
+}
+
+/** The prompt tokens of all of `track`'s conversation's requests to `model` so far, cache warming's refreshes too. */
+async function promptsSent({ harness, conversationId }: Track, model: Model<Api>): Promise<number> {
+	const spent = (await harness.snapshot(UsageDoc, conversationId, BACKGROUND_CONTEXT))?.models;
+	const usage = spent?.[`${model.provider}/${model.id}`];
+	return usage === undefined ? 0 : promptOf(usage);
 }
 
 /** Whether a compaction's summary is in the conversation: one that had to wait for a run can come too late. */

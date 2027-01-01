@@ -27,7 +27,7 @@ To change the size or turn it off, open **Settings → Things → Pause compacti
 ## When it compacts
 
 - **The conversation rests.** Nothing runs or waits in line, none of its subagents works, and no question that waits in your inbox is open. A question in an ordinary answer doesn't hold it back, but stays among the most recent messages.
-- **The cache is about to expire.** With Claude that is about 4 minutes after the last message. When **Keep cache warm** is on for the model provider, it is about half an hour for a session's main conversation. With the cache set to one hour, it is 59 minutes.
+- **The cache is about to expire.** With Claude that is about 4 minutes after the last message. When **Keep cache warm** is on for the model provider, as it is at first, it is about half an hour for a session's main conversation. With the cache set to one hour, it is 59 minutes.
 - **It pays off.** At the prices in Pi's model list, and with an even chance that you go on, it must save more than the summary costs. A model without prices goes by the size alone.
 
 It works with Claude from Anthropic and through GitHub Copilot. Elsewhere Pi doesn't know how long the cache lives, or the plugin doesn't know the format of the requests, and then it does nothing.
@@ -48,6 +48,7 @@ The amounts are estimates at list prices. With a subscription you don't pay them
 
 - **Why 200,000 tokens, when [`context-cap`](https://github.com/diegopetrucci/pi-roam-plugins/tree/main/plugins/context-cap) waits for 400,000?** In a pause a summary is cheap and nobody waits for it. The cap acts in the middle of work, where it is dear. The two work together.
 - While the cache is warm, compactions that you or Pi start take their summary from it too. At other times Pi makes its own summary, without your exact words. The next one in a pause has them again.
+- When Pi couldn't keep the cache warm, for example because the computer slept, the plugin does nothing. Your next message then costs what it costs without the plugin.
 - When the summary fails, nothing is compacted. What the try cost is counted.
 - A message that you send while the summary is being written is answered as usual. The summary then replaces the older part once that answer is done.
 - A restart of Pi or of the session's process ends the countdown. The next answer starts a new one.
