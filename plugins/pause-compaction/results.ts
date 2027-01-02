@@ -46,8 +46,8 @@ export async function compacted(
 	{ harness, conversationId, model, promptTokens, spent, expiresAt, at }: PauseResult,
 	context: Context,
 ): Promise<void> {
-	const { priced, missCost, keptCost } = evaluateCompaction(model, promptTokens);
-	const data: Compacted = { tokens: promptTokens, ...(priced ? { spent, saves: missCost - keptCost } : {}) };
+	const { priced, missCost } = evaluateCompaction(model, promptTokens);
+	const data: Compacted = { tokens: promptTokens, ...(priced ? { spent, without: missCost } : {}) };
 	await harness.commit(async (tx) => {
 		const pause = await tx.doc(PauseDoc, conversationId);
 		pause.at = at;

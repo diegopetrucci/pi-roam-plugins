@@ -18,7 +18,7 @@ You can also paste `npm:pi-roam-pause-compaction` into **Add plugin** on the Plu
 
 ## Use
 
-There is nothing to do. It is on after the install, for conversations of 200,000 tokens and more, project threads and other subagents included. A line in the conversation says when it happened, what it cost and what it saves.
+There is nothing to do. It is on after the install, for conversations of 200,000 tokens and more, project threads and other subagents included. A line in the conversation says when it happened, what it cost and what your next message would have cost without it.
 
 **A compaction can't be undone.** The agent goes on from the summary and the most recent messages. The original messages stay in the conversation, where you can read them and its agent can search them.
 
@@ -49,7 +49,7 @@ The amounts are estimates at list prices. With a subscription you don't pay them
 - **Why 200,000 tokens, when [`context-cap`](https://github.com/diegopetrucci/pi-roam-plugins/tree/main/plugins/context-cap) waits for 400,000?** In a pause a summary is cheap and nobody waits for it. The cap acts in the middle of work, where it is dear. The two work together.
 - While the cache is warm, compactions that you or Pi start take their summary from it too. At other times Pi makes its own summary, without your exact words. The next one in a pause has them again.
 - When Pi couldn't keep the cache warm, for example because the computer slept, the plugin does nothing. Your next message then costs what it costs without the plugin.
-- Pi's refreshes of the cache are told by what the conversation spent. In the rare case that a late record of an earlier refresh, or another plugin's spending on the same model, is taken for one, a summary can cost as much as without the cache.
+- Pi's refreshes of the cache are told by what the conversation spent. In the rare case that a late record of an earlier refresh, or another plugin's spending on the same model, is taken for one, or the clock is set back by about as long as the computer slept, a summary can cost as much as without the cache.
 - When the summary fails, nothing is compacted. What the try cost is counted.
 - A message that you send while the summary is being written is answered as usual. The summary then replaces the older part once that answer is done.
 - A restart of Pi or of the session's process ends the countdown. The next answer starts a new one.

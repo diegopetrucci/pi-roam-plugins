@@ -92,12 +92,15 @@ it("starts a place's own settings from those they replace", async () => {
 it("tells people in the conversation what happened, with money only where prices are known", async () => {
 	page.render(
 		<>
-			<CompactedLine tokens={312_345} spent={0.163} saves={1.2755} />
+			<CompactedLine tokens={312_345} spent={0.163} without={1.562} />
 			<CompactedLine tokens={250_000} />
 		</>,
 	);
 	const [priced, free] = await page.screen.findAllByText(/^Compacted in a pause/);
-	assert.match(priced!.textContent!, /312,345 tokens.*about \$0\.16\..*about \$1\.28 more\..*can't be undone/);
+	assert.match(
+		priced!.textContent!,
+		/312,345 tokens.*cost about \$0\.16\. Without it.*for about \$1\.56\..*can't be undone/,
+	);
 	assert.match(free!.textContent!, /250,000 tokens.*can't be undone/);
 	assert.doesNotMatch(free!.textContent!, /\$/);
 });

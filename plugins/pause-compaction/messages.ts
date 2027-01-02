@@ -34,8 +34,8 @@ export const messages = pausePlugin.messages({
 		reset: "Reset the count",
 		compacted: (tokens: number) =>
 			`Compacted in a pause, shortly before the prompt cache expired: a summary replaces the older part of about ${count(tokens)} tokens.`,
-		compactedSaves: (spent: number, saves: number) =>
-			`It cost about ${dollars(spent)}. Without it, the next message after the cache expires would cost about ${dollars(saves)} more.`,
+		compactedCost: (spent: number, without: number) =>
+			`It cost about ${dollars(spent)}. Without it, the next message after the cache expires would send all of that again, for about ${dollars(without)}. Now it sends the summary and the most recent messages.`,
 		compactedKept: "This can't be undone, but the original messages stay here, and the agent can search them.",
 	},
 });
