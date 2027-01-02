@@ -2,7 +2,7 @@
 
 A Pi Roam plugin that lets your agent ask a strong model of another family for a second opinion.
 
-![On the left, the agent says what it suspects, asks the oracle and then changes its mind. On the right, the oracle's answer: what the cause isn't, what it is, and the lines of code that show it.](https://raw.githubusercontent.com/diegopetrucci/pi-roam-plugins/main/docs/images/oracle.png)
+![On the left, the agent says what it suspects and asks the oracle, which then works in the background. On the right, the oracle's report arrives as a message, with what the cause isn't, and the agent changes its mind.](https://raw.githubusercontent.com/diegopetrucci/pi-roam-plugins/main/docs/images/oracle.png)
 
 ## Install
 

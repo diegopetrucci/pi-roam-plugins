@@ -2,7 +2,7 @@
 
 A Pi Roam plugin that lets your agent hand one task to a subagent that implements and checks it.
 
-![On the left, someone asks for a feature, and the developer is at work on it. On the right, its report: what changed, in which files, and that the tests passed.](https://raw.githubusercontent.com/diegopetrucci/pi-roam-plugins/main/docs/images/developer.png)
+![On the left, someone asks for a feature, and the developer is at work on it in the background. On the right, its report: what changed, in which files, and that the tests passed.](https://raw.githubusercontent.com/diegopetrucci/pi-roam-plugins/main/docs/images/developer.png)
 
 ## Install
 
