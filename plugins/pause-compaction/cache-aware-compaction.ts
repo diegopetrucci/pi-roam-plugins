@@ -107,6 +107,8 @@ type Track = {
 	armed: boolean;
 	/** The request's prompt without its answer, which is what a refresh sends again. */
 	sentTokens: number;
+	/** What Pi books the model's spend under: the provider's type, where the model names the provider in Pi. */
+	spentAs: string;
 	/**
 	 * The refreshes cache warming is expected to send (none for a subagent, or where it is off), and the
 	 * prompt tokens the conversation's model had counted before them.
@@ -196,6 +198,7 @@ export class CacheAwareCompaction {
 			messages,
 			armed: false,
 			sentTokens: 0,
+			spentAs: "",
 			refreshes: 0,
 			before: 0,
 		});
@@ -217,6 +220,7 @@ export class CacheAwareCompaction {
 			return;
 		}
 		track.sentTokens = promptOf(message.usage);
+		track.spentAs = `${message.provider}/${message.model}`;
 		track.promptTokens = track.sentTokens + message.usage.output;
 		if (track.sent !== undefined) this.#host.answered(track.harness, conversationId, track.sent.model, message);
 	}
@@ -233,7 +237,7 @@ export class CacheAwareCompaction {
 		}
 		try {
 			if ((await this.#top(track, BACKGROUND_CONTEXT)) && this.#host.warming(sent.model.provider)) {
-				track.before = await promptsSent(track, sent.model);
+				track.before = await promptsSent(track);
 				track.refreshes = refreshesPlanned(sent.model, sent.retention, track.sentTokens);
 			}
 		} catch (error) {
@@ -456,7 +460,7 @@ function expiryOf({ sent }: Track, refreshes: number): number | undefined {
 async function provenExpiry(track: Track): Promise<number> {
 	const { sent, refreshes, sentTokens, before } = track;
 	if (sent === undefined) return 0;
-	const made = refreshes === 0 ? 0 : refreshesMade(sentTokens, before, await promptsSent(track, sent.model));
+	const made = refreshes === 0 ? 0 : refreshesMade(sentTokens, before, await promptsSent(track));
 	return expiryOf(track, Math.min(made, refreshes)) ?? 0;
 }
 
@@ -465,10 +469,10 @@ function warm(expiresAt: number): boolean {
 	return Date.now() + SEND_MARGIN_MS < expiresAt;
 }
 
-/** The prompt tokens of all of `track`'s conversation's requests to `model` so far, cache warming's refreshes too. */
-async function promptsSent({ harness, conversationId }: Track, model: Model<Api>): Promise<number> {
+/** The prompt tokens of all of `track`'s conversation's requests to its model so far, cache warming's refreshes too. */
+async function promptsSent({ harness, conversationId, spentAs }: Track): Promise<number> {
 	const spent = (await harness.snapshot(UsageDoc, conversationId, BACKGROUND_CONTEXT))?.models;
-	const usage = spent?.[`${model.provider}/${model.id}`];
+	const usage = spent?.[spentAs];
 	return usage === undefined ? 0 : promptOf(usage);
 }
 

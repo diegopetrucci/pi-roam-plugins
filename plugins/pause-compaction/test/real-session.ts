@@ -25,12 +25,14 @@ const FAKE = fileURLToPath(new URL("../../../test/fake-claude", import.meta.url)
 export type Options = {
 	readonly answer: (body: Body, requests: readonly Body[]) => Answer;
 	readonly settings?: Partial<Settings>;
-	readonly model?: "minute" | "unknown";
+	readonly model?: "minute" | "half-minute" | "unknown";
+	/** Whether Pi keeps the cache warm. */
+	readonly warm?: boolean;
 	/** More plugins, by their folders. */
 	readonly plugins?: readonly string[];
 };
 
-export async function realSession({ answer, settings, model = "minute", plugins = [] }: Options) {
+export async function realSession({ answer, settings, model = "minute", plugins = [], warm = false }: Options) {
 	const api = await claudeApi(answer);
 	// A server left listening keeps the test's process alive for ever.
 	const t = await testServer({ plugins: [ROOT, FAKE, ...plugins] }, context).catch(async (error: unknown) => {
@@ -49,6 +51,10 @@ export async function realSession({ answer, settings, model = "minute", plugins 
 			ctx,
 		),
 	);
+	if (warm)
+		await asServer(async (ctx) =>
+			(await ctx.get(FakeClaude.contract, { workspace: pi, thing: provider })).setPromptCache!({ warm }, ctx),
+		);
 	const { workspace } = await asServer(async (ctx) =>
 		makeWorkspace(
 			await ctx.get(Things, {}),

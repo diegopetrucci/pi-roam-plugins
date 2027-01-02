@@ -173,6 +173,19 @@ describe("a long conversation that pauses", () => {
 		assert.equal((await tally()).failed, 0);
 	});
 
+	it("finds the cache that Pi refreshed, also past the life of the request's own entry", async () => {
+		const open = await session({ model: "half-minute", warm: true });
+		await open.say("Hello.");
+		await open.say(LONG);
+		// Pi repeats the request after 20 seconds. From second 10 on, only that tells that the cache is there.
+		const refresh = await eventually("Pi's refresh", () => open.api.requests[2], 40_000);
+		assert.equal(refresh.max_tokens, 1);
+		await wait(1_000);
+		await open.compact();
+		await eventually("a summary from the cache", () => open.summaries()[0]);
+		assert.equal(open.api.requests.length, 4);
+	});
+
 	it("leaves out of the count what was compacted before the count was reset", async () => {
 		const open = await session();
 		await open.say("Hello.");

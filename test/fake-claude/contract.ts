@@ -1,4 +1,5 @@
-// A model with Claude Opus 5.6's prices whose cache lives just over a minute, so that a countdown is due in seconds.
+// A model with Claude Opus 5.6's prices whose cache lives just over a minute, so that a
+// countdown is due in seconds; or half a minute, so that Pi refreshes it after twenty seconds where it is kept warm.
 import { editor, obj, plugin, str } from "@earendil-works/pi-roam/v1";
 import {
   type ModelId,
@@ -32,7 +33,11 @@ const model = (id: string, promptCache?: { readonly short: number }) => ({
   ...(promptCache && { promptCache }),
 });
 
-export const MODELS = [model("minute", { short: 63 }), model("unknown")];
+export const MODELS = [
+  model("minute", { short: 63 }),
+  model("half-minute", { short: 30 }),
+  model("unknown"),
+];
 
 /** The environment value a request carries the test's address in. */
 export const URL_ENV = "FAKE_CLAUDE_URL";

@@ -5,6 +5,7 @@ import type { AddressInfo } from "node:net";
 export type Body = {
 	readonly system?: unknown;
 	readonly tools?: readonly unknown[];
+	readonly max_tokens?: number;
 	readonly messages: readonly { readonly role: string; readonly content: unknown }[];
 };
 

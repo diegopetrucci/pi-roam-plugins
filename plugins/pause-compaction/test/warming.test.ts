@@ -12,7 +12,8 @@ const MINUTE = 60_000;
 const DELAY = 4.5 * MINUTE;
 const STEP = 1_000;
 const PROMPT = 300_000;
-const MODEL = { ...OPUS, provider: "claude" } as Model<Api>;
+/** The model names the provider made in Pi, and an answer the provider's type, under which Pi books the spend. */
+const MODEL = { ...OPUS, provider: "provider-in-pi" } as Model<Api>;
 const USAGE = { input: 0, cacheRead: PROMPT, cacheWrite: 0, output: 100 };
 
 /** What the conversation's requests to the model read so far. */
@@ -59,7 +60,7 @@ async function begin() {
 			},
 		}),
 		commit: async (run: (tx: unknown) => unknown) => run({ conversation: async () => ({}) }),
-		snapshot: async () => ({ models: { [`claude/${MODEL.id}`]: { ...USAGE, cacheRead: read } }, tools: {} }),
+		snapshot: async () => ({ models: { [`anthropic/${MODEL.id}`]: { ...USAGE, cacheRead: read } }, tools: {} }),
 		waitForTask: async () => ({ state: { outcome: { status: "completed", result: {} } } }),
 	} as unknown as Harness;
 	compaction = new CacheAwareCompaction({
@@ -78,7 +79,7 @@ async function begin() {
 	const api = { conversationId: 1 };
 	hooks.beforeRequest!({ messages: [] as Message[] }, api);
 	hooks.beforeProviderRequest!({ model: MODEL, payload: { messages: [] } }, api);
-	hooks.afterResponse!({ stopReason: "stop", usage: USAGE }, api);
+	hooks.afterResponse!({ stopReason: "stop", usage: USAGE, provider: "anthropic", model: MODEL.id }, api);
 	hooks.onRunEnd!({}, api);
 	await settle();
 }
