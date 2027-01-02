@@ -2,7 +2,7 @@
 
 A Pi Roam plugin that compacts a long conversation when it pauses, shortly before its prompt cache expires.
 
-Claude keeps a conversation in a cache for some minutes. When you come back later, the next message pays for the whole conversation again: about $1.50 for 300,000 tokens with Claude Opus. This plugin has the older part summarized while the cache is still there, for about $0.16, and the next message then carries the summary instead.
+Claude keeps a conversation in a cache for some minutes. When you come back later, the next message pays for the whole conversation again: about $1.50 for 300,000 tokens with Claude Opus 5.6. This plugin has the older part summarized while the cache is still there, for about $0.16, and the next message then carries the summary instead.
 
 This is a fork of [pi-compaction](https://github.com/mitsuhiko/pi-compaction) by Armin Ronacher, from commit [`cc1227e`](https://github.com/mitsuhiko/pi-compaction/commit/cc1227e1431c48e54c724c940dc567ad70c46662). It isn't made or supported by him.
 
