@@ -38,7 +38,7 @@
 - [x] `context-cap` and `pause-compaction` together: a conversation that reached 425,000 tokens in the middle of work was compacted once, by the cap. It then had 125,000, and the pause after it did nothing. In another one 205,000 tokens were left after the cap's compaction, more than the size set for pauses, so the pause compacted it again, as it should.
 - [x] The oracle answered in the background and its report started a new turn. With `wait: true`, the contrarian answered in the call.
 - [x] In a folder with `.gnosis`, the agent got gnosis's lines and found an entry with `gn` 0.5.9. In sessions without one it didn't.
-- [ ] GitHub CI passed on the release PR.
+- [x] GitHub CI passed on the release PR.
 
 "Keep cache warm" was off in that Pi, and its cache lived 75 seconds, so that a pause was short. The token counts were the stand-in's. Not tried: the update on Pi Roam 1.10.0 and 1.11.0, and Claude through GitHub Copilot. What was tried with real models is in the pull requests and in the release text.
 
@@ -88,7 +88,7 @@ Observed 2027-01-02 on Node 26.15.1.
 ## After publishing
 
 - [ ] `release` has exactly one new commit, "v0.7.0, from `<commit>`", with the commit of the tag
-- [ ] a clean `npm install --ignore-scripts pi-roam-plugins@0.7.0` contains the ten plugins. All packages but the two new ones have provenance
+- [ ] a clean `npm install --ignore-scripts pi-roam-plugins@0.7.0` contains the ten plugins. The 6 packages from the workflow have provenance
 - [ ] Diego's Pi, which follows `@release`, offers the update on its Plugins page
 - [ ] propose rows for `gnosis` and `pause-compaction` in the community directory
 
