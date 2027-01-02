@@ -2,7 +2,7 @@
 
 A Pi Roam plugin that lets your agent ask a strong model of another family to argue against a plan, a design or a conclusion.
 
-![Someone tells the agent a plan and asks for the contrarian. The answer has the strongest case against the plan, a table of objections that says which were confirmed and in which line of code, and a changed plan.](https://raw.githubusercontent.com/diegopetrucci/pi-roam-plugins/main/docs/images/contrarian.png)
+![Someone tells the agent a plan and asks for the contrarian. Its report arrives later as a message, with the strongest case against the plan. Then the agent answers with a table of objections that says which were confirmed and in which line of code, and a changed plan.](https://raw.githubusercontent.com/diegopetrucci/pi-roam-plugins/main/docs/images/contrarian.png)
 
 ## Install
 
@@ -36,7 +36,7 @@ It also has code mode and the tools of **every connected MCP server**. Those run
 - It has 30 minutes for one task. A failure, a stop and the end of that time are reported too.
 - At most six of these subagents work in a session at once, those of the other three plugins included. After five reports in a row that each started another one, your agent has to go on without, until you write.
 - It needs Pi Roam's own subagents and code mode to be on.
-- **Changed after 0.1.4:** the tool no longer answers with the report. A script of yours that needs it in the call passes `wait: true`, which holds your agent until then.
+- **Changed in 0.2.0:** the tool no longer answers with the report. A script of yours that needs it in the call passes `wait: true`, which holds your agent until then.
 - If your account can't use the chosen model, the next best one is tried, up to three.
 - To turn it off, or take one of its tools away, open **Settings → Agent tools → Contrarian**.
 

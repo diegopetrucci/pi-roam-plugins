@@ -2,7 +2,7 @@
 
 A Pi Roam plugin that lets your agent hand one task to a subagent that implements and checks it.
 
-![On the left, someone asks for a feature, and the developer is at work on it. On the right, its report: what changed, in which files, and that the tests passed.](https://raw.githubusercontent.com/diegopetrucci/pi-roam-plugins/main/docs/images/developer.png)
+![On the left, someone asks for a feature, and the developer is at work on it in the background. On the right, its report: what changed, in which files, and that the tests passed.](https://raw.githubusercontent.com/diegopetrucci/pi-roam-plugins/main/docs/images/developer.png)
 
 ## Install
 
@@ -36,7 +36,7 @@ Its write and edit tools refuse files outside the working folder, also when a sy
 - It has 60 minutes for one task. A failure, a stop and the end of that time are reported too.
 - At most six of these subagents work in a session at once, those of the other three plugins included. After five reports in a row that each started another one, your agent has to go on without, until you write.
 - It needs Pi Roam's own subagents and code mode to be on.
-- **Changed after 0.1.4:** the tool no longer answers with the report. A script of yours that needs it in the call passes `wait: true`, which holds your agent until then.
+- **Changed in 0.2.0:** the tool no longer answers with the report. A script of yours that needs it in the call passes `wait: true`, which holds your agent until then.
 - To turn it off, or take its write or edit tool away, open **Settings → Agent tools → Developer**.
 
 Adapted from my pi extension [`developer`](https://github.com/diegopetrucci/pi-extensions/tree/main/extensions/developer).

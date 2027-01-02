@@ -2,7 +2,7 @@
 
 A Pi Roam plugin that lets your agent ask a strong model of another family for a second opinion.
 
-![On the left, the agent says what it suspects, asks the oracle and then changes its mind. On the right, the oracle's answer: what the cause isn't, what it is, and the lines of code that show it.](https://raw.githubusercontent.com/diegopetrucci/pi-roam-plugins/main/docs/images/oracle.png)
+![On the left, the agent says what it suspects and asks the oracle, which then works in the background. On the right, the oracle's report arrives as a message, with what the cause isn't, and the agent changes its mind.](https://raw.githubusercontent.com/diegopetrucci/pi-roam-plugins/main/docs/images/oracle.png)
 
 ## Install
 
@@ -36,7 +36,7 @@ It also has code mode and the tools of **every connected MCP server**. Those run
 - It has 45 minutes for one task. A failure, a stop and the end of that time are reported too.
 - At most six of these subagents work in a session at once, those of the other three plugins included. After five reports in a row that each started another one, your agent has to go on without, until you write.
 - It needs Pi Roam's own subagents and code mode to be on.
-- **Changed after 0.1.4:** the tool no longer answers with the report. A script of yours that needs it in the call passes `wait: true`, which holds your agent until then.
+- **Changed in 0.2.0:** the tool no longer answers with the report. A script of yours that needs it in the call passes `wait: true`, which holds your agent until then.
 - If your account can't use the chosen model, the next best one is tried, up to three.
 - To turn it off, or take one of its tools away, open **Settings → Agent tools → Oracle**.
 

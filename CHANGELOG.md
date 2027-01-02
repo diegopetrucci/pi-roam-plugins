@@ -2,6 +2,13 @@
 
 Notable user-facing changes to this package are listed here, newest first.
 
+## [0.7.0] - 2027-01-02
+
+- New: [`pause-compaction`](./plugins/pause-compaction) 0.1.0. **When a conversation with Claude of 200,000 tokens or more pauses, Pi now compacts it shortly before its prompt cache expires. This is on after the update, for every session, project thread and other subagent, also those you already have.** A compaction can't be undone. Change the size or turn it off in **Settings → Things → Pause compaction**. A fork of [pi-compaction](https://github.com/mitsuhiko/pi-compaction) by Armin Ronacher.
+- New: [`gnosis`](./plugins/gnosis) 0.1.0. In a project with a `.gnosis` folder, agents look up its decisions and **record new ones without asking first**. This is on after the update too. Other projects are left alone. Needs the `gn` command. Turn it off in **Settings → Agent tools → Gnosis**.
+- **Changed:** [`code-reviewer`](./plugins/code-reviewer), [`contrarian`](./plugins/contrarian), [`developer`](./plugins/developer) and [`oracle`](./plugins/oracle) 0.2.0 work in the background. Their report reaches your agent later as a message, also in a project's threads. A script of yours that needs the report in the call passes `wait: true`.
+- [`notify`](./plugins/notify) 0.3.2: cleaner text around escaped pipes in tables, linked images, unusual links, and code after underlined headings.
+
 ## [0.6.0] - 2027-01-01
 
 - New: [`context-cap`](./plugins/context-cap) 0.1.0. **On models with a larger context window, Pi now compacts a conversation at about 400,000 tokens. This is on after the update, for every session and its subagents, also those you already have.** A compaction can't be undone. Change the limit or turn it off in **Settings → Things → Context cap**.

@@ -2,6 +2,15 @@
 
 Notable user-facing changes to this package are listed here, newest first.
 
+## [0.2.0] - 2027-01-02
+
+- **Changed: it works in the background.** The tool answers at once, and the report reaches your agent later as a message, so you can go on meanwhile. A script of yours that needs the report in the call passes `wait: true`.
+- Subagents, such as a project's threads, can ask too and get the report themselves.
+- Failures, stops and the end of its time are reported. At most six of these subagents work in a session at once, those of the other three plugins included.
+- The report says that it is another model's advice, to check before acting on it.
+- Agents are told when to ask. They still rarely do it by themselves, so say so when you want it.
+- Its name now says what it is about, such as "Code reviewer: Free shipping" instead of `code-reviewer-18`.
+
 ## [0.1.4] - 2027-01-01
 
 - No changes to the plugin. Its README now shows a picture of it.
