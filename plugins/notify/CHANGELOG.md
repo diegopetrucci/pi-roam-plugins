@@ -2,6 +2,11 @@
 
 Notable user-facing changes to this package are listed here, newest first.
 
+## [0.3.2] - 2027-01-02
+
+- Fixed: a pipe escaped in a table cell (`\|`) no longer splits the cell in a notification's text.
+- Fixed: a notification's text is cleaner around linked images, links with unusual addresses, code after underlined headings, and bold or struck text with HTML in it.
+
 ## [0.3.1] - 2027-01-01
 
 - The ntfy topic's address has a line of its own on computers too, so that it can be read in full.
