@@ -119,12 +119,16 @@ type Track = {
 	pause?: { readonly at: Period; spent?: number };
 };
 
-/** A request as sent: its model, its body in the API's format, its cache retention and when it was sent. */
+/**
+ * A request as sent: its model, its body in the API's format, its cache retention and when it was sent, by the wall
+ * clock and by the process's own, which nobody sets.
+ */
 type Sent = {
 	readonly model: Model<Api>;
 	readonly body: unknown;
 	readonly retention: Retention;
 	readonly sentAt: number;
+	readonly sentAtOwn: number;
 };
 
 /** How long before the estimated expiry the countdown compacts: the summary request must reach a warm cache. */
@@ -208,7 +212,13 @@ export class CacheAwareCompaction {
 	#sent(conversationId: ConversationId, model: Model<Api>, body: unknown): void {
 		const track = this.#tracks.get(conversationId);
 		if (track === undefined) return;
-		track.sent = { model, body, retention: retentionOf(model.api, body), sentAt: Date.now() };
+		track.sent = {
+			model,
+			body,
+			retention: retentionOf(model.api, body),
+			sentAt: Date.now(),
+			sentAtOwn: performance.now(),
+		};
 	}
 
 	/** `conversationId`'s request answered `message`: its size is known; a failed or aborted one is forgotten. */
@@ -271,7 +281,7 @@ export class CacheAwareCompaction {
 		let compacting = false;
 		try {
 			const expiresAt = await provenExpiry(track);
-			if (!this.#current(track) || sent === undefined || !warm(expiresAt)) return;
+			if (!this.#current(track) || sent === undefined || !warm(sent, expiresAt)) return;
 			if (this.#host.harness() !== harness) return;
 			const from = this.#host.tokens();
 			if (from === undefined || (track.promptTokens ?? 0) < from) return;
@@ -335,7 +345,7 @@ export class CacheAwareCompaction {
 		if (this.#host.tokens() === undefined) return otherwise;
 		if (sent === undefined || compaction.reason === "overflow" || !tailSupported(sent.model.api)) return otherwise;
 		try {
-			if (!warm(await provenExpiry(track))) return otherwise;
+			if (!warm(sent, await provenExpiry(track))) return otherwise;
 			if (pausing && !(await this.#stillRests(track, api, context))) return otherwise;
 			const instructions = pausing ? undefined : compaction.instructions;
 			const summary = await this.#summarize(track, sent, instructions, pausing, api, context);
@@ -464,9 +474,14 @@ async function provenExpiry(track: Track): Promise<number> {
 	return expiryOf(track, Math.min(made, refreshes)) ?? 0;
 }
 
-/** Whether a summary request sent now, by the clock, still finds a cache entry that lives until `expiresAt`. */
-function warm(expiresAt: number): boolean {
-	return Date.now() + SEND_MARGIN_MS < expiresAt;
+/**
+ * Whether a summary request sent now still finds `sent`'s cache entry, which lives until `expiresAt`. By the larger of
+ * both clocks' times since: the wall clock can be set back, and the process's own can stand still while the computer
+ * sleeps.
+ */
+function warm({ sentAt, sentAtOwn }: Sent, expiresAt: number): boolean {
+	const since = Math.max(Date.now() - sentAt, performance.now() - sentAtOwn);
+	return sentAt + since + SEND_MARGIN_MS < expiresAt;
 }
 
 /** The prompt tokens of all of `track`'s conversation's requests to its model so far, cache warming's refreshes too. */

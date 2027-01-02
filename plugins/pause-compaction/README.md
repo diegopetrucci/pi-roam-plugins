@@ -49,6 +49,7 @@ The amounts are estimates at list prices. With a subscription you don't pay them
 - **Why 200,000 tokens, when [`context-cap`](https://github.com/diegopetrucci/pi-roam-plugins/tree/main/plugins/context-cap) waits for 400,000?** In a pause a summary is cheap and nobody waits for it. The cap acts in the middle of work, where it is dear. The two work together.
 - While the cache is warm, compactions that you or Pi start take their summary from it too. At other times Pi makes its own summary, without your exact words. The next one in a pause has them again.
 - When Pi couldn't keep the cache warm, for example because the computer slept, the plugin does nothing. Your next message then costs what it costs without the plugin.
+- Pi's refreshes of the cache are told by what the conversation spent. In the rare case that a late record of an earlier refresh, or another plugin's spending on the same model, is taken for one, a summary can cost as much as without the cache.
 - When the summary fails, nothing is compacted. What the try cost is counted.
 - A message that you send while the summary is being written is answered as usual. The summary then replaces the older part once that answer is done.
 - A restart of Pi or of the session's process ends the countdown. The next answer starts a new one.

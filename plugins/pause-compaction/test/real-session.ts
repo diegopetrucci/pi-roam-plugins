@@ -13,7 +13,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type { ModelId } from "@earendil-works/pi-roam/v1/providers";
 import { makeThing, makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
-import { AgentConversation, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentConversation, SessionControl, SessionSpend, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { owner, ROOT_CONVERSATION, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { FakeClaude } from "../../../test/fake-claude/contract.ts";
 import { type Settings, SettingsKind } from "../contract.ts";
@@ -122,6 +122,15 @@ export async function realSession({ answer, settings, model = "minute", plugins 
 		/** Starts the count anew, as a person does on the settings' page. */
 		reset: () => withSettings((kind, ctx) => kind.reset!({}, ctx)),
 		tally: () => withSettings(async (kind) => kind.tally!.value),
+		/** What the main conversation spent on reading the cache, in dollars; `undefined` while nothing. */
+		spend: () =>
+			asServer(async (ctx) => {
+				const { spend } = await ctx.get(SessionSpend, { session });
+				const now = spend?.value;
+				return (
+					now?.conversations.find(({ conversation }) => conversation === now.main)?.costs.cacheRead || undefined
+				);
+			}),
 		/** The main conversation's entries, oldest first. */
 		entries: () =>
 			asServer(async (ctx) => {

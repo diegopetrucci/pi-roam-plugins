@@ -18,7 +18,9 @@ const USAGE = { input: 0, cacheRead: PROMPT, cacheWrite: 0, output: 100 };
 
 /** What the conversation's requests to the model read so far. */
 let read: number;
+/** The wall clock, and the process's own. */
 let clock = Date.UTC(2027, 0, 1);
+let own = 1_000;
 let compactions: number;
 let compaction: CacheAwareCompaction;
 
@@ -30,11 +32,12 @@ const settle = async () => {
 const pass = async (ms: number) => {
 	for (let left = ms; left > 0; left -= STEP) {
 		clock += Math.min(STEP, left);
+		own += Math.min(STEP, left);
 		mock.timers.tick(Math.min(STEP, left));
 		await settle();
 	}
 };
-/** The computer sleeps: the clock goes on, the timers don't. */
+/** The computer sleeps: the wall clock goes on, the process's own and the timers don't. */
 const sleep = (ms: number) => {
 	clock += ms;
 };
@@ -88,6 +91,7 @@ beforeEach(async () => {
 	// A clock of its own beside the timers: `mock.timers` moves both together.
 	mock.timers.enable({ apis: ["setTimeout"] });
 	mock.method(Date, "now", () => clock);
+	mock.method(performance, "now", () => own);
 	await begin();
 });
 afterEach(() => {
@@ -120,6 +124,13 @@ describe("a pause while Pi keeps the cache warm", () => {
 		sleep(2 * MINUTE);
 		// The countdown ends two minutes late: the entry expired a minute ago.
 		await pass(4 * MINUTE);
+		assert.equal(compactions, 0);
+	});
+
+	it("isn't compacted when the wall clock was set back and so makes the expired entry look young", async () => {
+		await pass(MINUTE);
+		clock -= 30 * MINUTE;
+		await pass(40 * MINUTE);
 		assert.equal(compactions, 0);
 	});
 
