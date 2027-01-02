@@ -250,6 +250,33 @@ it("answers at once and reports later, while the asking agent goes on", async (t
 	assert.doesNotMatch(s.asked.find(({ who }) => who === "main")!.all, /You are Oracle/);
 });
 
+it("says an answer once when the main agent wrote to the adviser meanwhile, and still reports one it wrote after", async (t) => {
+	const thinking = gate();
+	const s = await session(t, async ({ who, last }) => {
+		if (who === "oracle") {
+			if (last.includes("And the other lock?")) return "Both are needed.";
+			if (last.endsWith("And now?")) return "Not now.";
+			await thinking.opened;
+			return script("return 1");
+		}
+		if (last.endsWith("\nGo")) return script(`return await ${ASK}({ task: "Is the lock needed?" })`);
+		if (last.includes("Write to it"))
+			return script(
+				`return await tools.pi__subagents__tools__send({ to: "${LOCK}", message: "And the other lock?" })`,
+			);
+		return last.includes("Next") ? script(`return await ${ASK}({ task: "And now?" })`) : "Fine.";
+	});
+	await s.h.ask("Go", context);
+	await s.h.ask("Write to it", context);
+	thinking.open();
+	await s.seen("main", /Both are needed/);
+	await s.archived(LOCK);
+	await s.h.ask("Next", context);
+	assert.match(await s.seen("main", /report on/), /Not now\./);
+	const told = s.asked.filter(({ who, last }) => who === "main" && last.includes("Both are needed"));
+	assert.equal(told.length, 1);
+});
+
 it("gives the answer in the call that waits, and no report", async (t) => {
 	const s = await session(t, ({ who, last }) => {
 		if (who === "oracle") return "Yes.";

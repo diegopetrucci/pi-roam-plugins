@@ -86,9 +86,12 @@ export type Role = {
 	readonly plugin: string;
 	/** The tool that starts it, the last part of its name: `ask`. */
 	readonly verb: string;
-	/** For the asking agent, in one line: what it does. Of the namespace's line it sees about 90 characters. */
+	/**
+	 * For the asking agent: when to use it, then what it does. In code mode it sees only this line until it looks the tool
+	 * up, and with thirty plugins about 90 characters of it: they share 4,096.
+	 */
 	readonly description: string;
-	/** When to use it, and what to put in the task. */
+	/** More on when to use it, and what to put in the task. */
 	readonly when: string;
 	/** What the subagent is told of its role: a part of its system prompt, so that its conversation opens with the task. */
 	readonly prompt: string;
@@ -173,7 +176,8 @@ function startTool(
 			"`{ started, name, model }`, and the report reaches you later as a message, in this turn or as the start of a " +
 			"new one. Start it, go on with other work or end your turn, and never poll or sleep for it. Several may run at " +
 			"once. `wait: true` holds you and everyone who writes to you until it answers `{ answer, model }`: only for a " +
-			"script that can't go on without it.",
+			"script that can't go on without it. A subagent, such as a thread of a project, doesn't need it either: the " +
+			"report reaches it after its turn too, and what it then answers reaches the main agent.",
 		parameters: obj({
 			task: described(str({ min: 1 }), "Everything it needs to know: it sees none of this conversation."),
 			title: opt(

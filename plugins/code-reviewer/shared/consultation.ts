@@ -208,9 +208,11 @@ export function consultationTasks(plugin: string, sources: Sources) {
 				const { label } = input.attempts[attempt]!;
 				let over = false;
 				let ending: Ending | undefined;
+				let heard = false;
 				await runtime.commit(async (tx) => {
 					over = await isOver(tx, clock);
 					ending = { ...(await endingOf(tx, adviser, settled.value)), label };
+					heard = await wroteMeanwhile(tx, runtime.conversationId, adviser, settled.value);
 					return undefined;
 				}, context);
 				const more = attempt + 1 < input.attempts.length && !over;
@@ -219,11 +221,14 @@ export function consultationTasks(plugin: string, sources: Sources) {
 				await endClock(runtime, context);
 				if (ending!.state === "stopped" && over) ending = late(input, label);
 				if (input.wait) return next(runtime, putAway(adviser, ending!), context);
-				const say = await reporter(sources, input, ending!, adviser, runtime, context);
+				// Pi Roam gives the main agent this answer already, to its message. A thread gets both: only the report can tell
+				// whether the thread rested, and its next answer is to go to the main agent.
+				heard &&= conversationKey(runtime.conversationId) === (await known(sources, context)).main;
+				const say = heard ? undefined : await reporter(sources, input, ending!, adviser, runtime, context);
 				return runtime.commit(
 					async (tx) => ({
 						status: "running",
-						checkpoint: { phase: "put-away", adviser, ending: null, follow: await say(tx) },
+						checkpoint: { phase: "put-away", adviser, ending: null, follow: (await say?.(tx)) ?? null },
 					}),
 					context,
 				);
@@ -454,6 +459,27 @@ async function endingOf(
 	const said = settled.detail ?? (await tx.doc(LiveDoc, conversation)).runFailure?.detail;
 	const detail = said === undefined ? "" : ` ${typeof said === "string" ? said : JSON.stringify(said)}`;
 	return { state: "failed", text: `It failed: ${settled.reason}.${detail}` };
+}
+
+/** Whether `asking` sent `adviser` a message that was answered together with the task `settled` is of. */
+async function wroteMeanwhile(
+	tx: Tx,
+	asking: ConversationId,
+	adviser: ConversationId,
+	settled: SettledSubmissionRecord,
+): Promise<boolean> {
+	if (settled.status !== "done" || settled.answer === undefined) return false;
+	let cursor: Parameters<Tx["scanEntries"]>[2];
+	do {
+		const range = { conversationId: adviser, minEntryId: settled.entry, maxEntryId: settled.answer };
+		const page = await tx.scanEntries(range, 100, cursor);
+		for (const entry of page.items) {
+			const author = entry.id === settled.entry ? undefined : inputAuthor(entry);
+			if (author?.kind === "conversation" && author.conversation === conversationKey(asking)) return true;
+		}
+		cursor = page.next;
+	} while (cursor !== undefined);
+	return false;
 }
 
 /**
