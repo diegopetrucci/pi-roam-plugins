@@ -97,9 +97,12 @@ export const SettingsKind = pausePlugin.thing("settings", {
 export type Compacted = {
 	/** The conversation's size before. */
 	readonly tokens: number;
-	/** What the summary cost, and how much less the next message is expected to cost; left out without known prices. */
+	/**
+	 * What the summary cost, and what the next message would have cost without it; left out without known prices. What it
+	 * costs now is known only once it was answered (`results.ts` counts it then).
+	 */
 	readonly spent?: number;
-	readonly saves?: number;
+	readonly without?: number;
 };
 
 export const CompactedEntry = pausePlugin.entry<Compacted>("compacted");

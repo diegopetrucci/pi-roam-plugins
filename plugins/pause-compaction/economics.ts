@@ -20,7 +20,8 @@ export const SUMMARY_TOKENS = 8_000;
 
 /**
  * Prompt tokens a compacted conversation keeps beside its summary: the recent messages (20,000), the prompt's fixed part
- * and people's own words (`kept-words.ts`).
+ * and people's own words (`kept-words.ts`). A rough guess, good enough to decide by but not to show people: Pi keeps
+ * whole messages and counts four characters a token, so one long log full of numbers stayed with 62,000 tokens.
  */
 export const KEPT_TOKENS = 37_000;
 

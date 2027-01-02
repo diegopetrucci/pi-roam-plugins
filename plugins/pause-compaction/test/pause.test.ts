@@ -75,11 +75,11 @@ describe("a long conversation that pauses", () => {
 		const line = await eventually("the line", async () =>
 			(await entries()).find(({ kind }) => kind === "pause-compaction.compacted"),
 		);
-		const { tokens, spent, saves } = line.data as Record<string, number>;
+		const { tokens, spent, without } = line.data as Record<string, number>;
 		assert.equal(tokens, 300_110);
 		assert.equal(spent!.toFixed(4), "0.1600");
-		// 300,110 tokens written at $5 per million, less the 45,000 that are expected to stay.
-		assert.equal(saves!.toFixed(4), "1.2755");
+		// 300,110 tokens written at $5 per million: known now, unlike what the next message will cost.
+		assert.equal(without!.toFixed(3), "1.501");
 
 		assert.match(all(await say("Go on.")), /Ship it\./);
 		const went = await eventually("the saving", async () => {
