@@ -42,7 +42,7 @@ export default defineFacet((host, self) =>
 		title: "Code reviewer",
 		plugin: "code-reviewer",
 		verb: "review",
-		description: "Before handing over a change that matters: a review by a strong model of another family.",
+		description: "Ask before you call a bug fix or feature that matters done: a review by another strong model.",
 		when: "Ask as soon as the change is written. Not for small ones, such as a typo. Say in `task` what the change should do and where it is, such as uncommitted, a branch or a pull request.",
 		minutes: 30,
 		prompt: PROMPT,

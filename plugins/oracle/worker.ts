@@ -21,7 +21,7 @@ export default defineFacet((host, self) =>
 		title: "Oracle",
 		plugin: "oracle",
 		verb: "ask",
-		description: "For a bug you can't explain or a costly guess: a second opinion by another strong model.",
+		description: "Ask when a bug stays unclear or a guess is costly: a second opinion by another strong model.",
 		when: "It runs on another family's model where there is one. Use it after a real try at the bug, for a choice that is hard to undo, or for a plan with many unknowns. Not for routine work or what a test can tell you.",
 		minutes: 45,
 		prompt: PROMPT,

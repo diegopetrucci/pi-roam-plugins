@@ -25,7 +25,7 @@ export default defineFacet((host, self) =>
 		title: "Contrarian",
 		plugin: "contrarian",
 		verb: "ask",
-		description: "Before a plan or decision that is hard to undo: the strongest case against it.",
+		description: "Ask before you back or reject a plan that is hard to undo: the strongest case against it.",
 		when: "A strong model of another family argues it. Use it also for a debatable design or conclusion, and when everyone agrees too easily. Not for routine work. Give it the claim and your reasons. It attacks a decision; it doesn't review a diff.",
 		minutes: 30,
 		prompt: PROMPT,
