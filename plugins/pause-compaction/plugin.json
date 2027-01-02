@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "pause-compaction",
+	"version": "0.1.0",
+	"title": "Pause compaction",
+	"description": "Summarizes a long conversation when it pauses, shortly before its prompt cache expires, so that going on later costs less.",
+	"requires": ["pi.harness", "pi.sessions"]
+}
